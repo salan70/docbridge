@@ -61,12 +61,7 @@ pub(crate) fn initialize(
             _ => return failure(INIT_USAGE),
         }
     }
-    let inspected = lifecycle::init(&root, &options);
-    if inspected.code != 0 || options.dry_run || options.yes || !confirm(&inspected.stdout) {
-        return response(inspected);
-    }
-    options.yes = true;
-    response(lifecycle::init(&root, &options))
+    response(lifecycle::init(&root, &options, confirm))
 }
 
 fn response(outcome: Outcome) -> Response {
