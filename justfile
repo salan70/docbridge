@@ -59,7 +59,7 @@ lint-actions:
 # Root ignores file permission bits, so tests of unreadable files would fail in
 # a container that runs as root. Dropping these capabilities restores the bits.
 # Root still has to own the checkout, or it could not write the build output.
-unprivileged := if `[ "$(id -u)" = 0 ] && [ -O . ] && command -v setpriv >/dev/null && echo yes || true` == "yes" { "setpriv --bounding-set=-dac_override,-dac_read_search" } else { "" }
+unprivileged := if `[ "$(uname -s):$(id -u)" = Linux:0 ] && [ -O . ] && echo yes || true` == "yes" { "setpriv --bounding-set=-dac_override,-dac_read_search" } else { "" }
 
 test:
     {{ unprivileged }} cargo test --workspace --locked --target-dir {{ target_dir }}
@@ -89,7 +89,10 @@ content-check:
     @cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- content-check
 
 # Offline, read-only gate that CI runs.
-verify: content-check format-check lint test validate skill-check
+verify: content-check format-check lint test validate skill-check hook-test
+
+hook-test:
+    bash tool/test-pre-commit.sh
 
 # Check the agent tooling: the vendored skills against their pinned SHA-256
 # values, and the tests of the pstack scripts and agent hooks. Not part of

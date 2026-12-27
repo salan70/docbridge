@@ -35,8 +35,12 @@ impl Config {
         const FILE: &str = "docbridge.config.json";
         let text = String::from_utf8(crate::paths::read(root, FILE)?)
             .map_err(|e| format!("{FILE}: {e}"))?;
+        Self::parse(&text)
+    }
+
+    pub(crate) fn parse(text: &str) -> Result<Self, String> {
         let config: Self =
-            serde_json::from_str(&text).map_err(|e| format!("invalid configuration: {e}"))?;
+            serde_json::from_str(text).map_err(|e| format!("invalid configuration: {e}"))?;
         for path in config
             .include
             .code

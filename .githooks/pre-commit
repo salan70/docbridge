@@ -4,28 +4,12 @@ set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
-# Git exports GIT_DIR, GIT_INDEX_FILE, and related variables to hooks. Drop
-# them so nothing the hook spawns can act on this repository by accident; see
-# issue #175.
-index_file="${GIT_INDEX_FILE:-}"
-run_just() {
-  local command=(just "$@")
-  # Without Nix, the tools come from the contributor's own PATH.
-  if [[ -z "${IN_NIX_SHELL:-}" ]] && command -v nix >/dev/null; then
-    command=(nix develop -c "${command[@]}")
-  fi
-  env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR \
-    ${run_index:+"GIT_INDEX_FILE=$run_index"} "${command[@]}"
-}
-
-# The content check reads the index that this commit records, which Git names in
-# GIT_INDEX_FILE for a partial commit. It only reads, so it keeps the variable.
 echo "Running pre-commit guard: just content-check"
-run_index="$index_file" run_just content-check
+"$BASH" tool/run-hook.sh content-check
 
 # The other fast checks: formatting and `docbridge validate` on this
 # repository. CI runs the full `just verify`. Semantic review of linked
 # counterparts belongs to the pull request; see
 # docs/contributing/README.md#documentation.
 echo "Running pre-commit guard: just format-check validate"
-run_just format-check validate
+"$BASH" tool/run-hook.sh format-check validate

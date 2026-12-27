@@ -21,6 +21,10 @@ tools on your `PATH`.
 - `commit-msg` checks the subject format in
   [Git and pull requests](#git-and-pull-requests).
 
+When Nix is installed, both hooks use `nix develop` outside the shell or when a
+required tool is missing.
+They report failed checks without retrying them.
+
 Without Nix, `flake.nix` is the authoritative tool list; install all of its
 packages yourself. The repository does not maintain a second set of unpinned
 setup instructions.
@@ -95,8 +99,9 @@ smoke-runs the five release targets natively; see [Releasing](releasing.md). A
 weekly workflow runs `just audit`, which checks `Cargo.lock` against the RustSec
 advisories.
 
-`just test` drops the capabilities that let root ignore file permissions, so the
-tests of unreadable files also hold in a container that runs as root.
+On Linux, `just test` uses `setpriv` from `util-linux` to drop the capabilities
+that let root ignore file permissions. This keeps unreadable-file tests
+effective in containers that run as root.
 
 If a command must be run outside an activated shell, prefix it with
 `nix develop -c`.
@@ -220,7 +225,11 @@ They have no active `@code` annotations and stay outside `include.docs`.
 The distributable Skill follows the [Skill and guide split](../specs/vnext-contracts.md#skill-and-guide-split).
 Link normative sections and design references to the Rust file implementing them, using `@code` before a heading.
 Tests, re-export modules, process prose, and overviews can remain unlinked; zero unlinked items is not a goal.
-Run `just links <path> --include-content` for changed linked sections and confirm agreement or update counterparts.
+Send changed paths to `just links --stdin --ignore-unmanaged` in one batch.
+Empty stdin selects nothing. Check stderr and treat exit 2 as a partial result.
+Read the linked files and sections directly or request their text with `just links <path> --include-content`.
+Confirm that both sides agree and update them if needed.
+See the [automation guide](../../crates/docbridge/guides/automation.md) for a Git diff example.
 Historical CHANGELOG links remain unchanged even when their targets have retired.
 
 ### Code comments

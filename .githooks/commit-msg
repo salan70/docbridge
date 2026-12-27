@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Checks the subject format in docs/contributing/README.md#git-and-pull-requests.
-# Git runs this hook at the top of the worktree and passes the message file.
-# The Git variables are dropped for the reason given in the pre-commit hook.
-command=(just commit-message "$1")
-# Without Nix, `just` comes from the contributor's own PATH.
-if [[ -z "${IN_NIX_SHELL:-}" ]] && command -v nix >/dev/null; then
-  command=(nix develop -c "${command[@]}")
-fi
-exec env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR "${command[@]}"
+exec "$BASH" tool/run-hook.sh commit-message "$1"

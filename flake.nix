@@ -83,7 +83,8 @@
             pkgs.rumdl
             (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
             pkgs.shellcheck
-          ];
+          ]
+          ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.util-linux;
           # Turn on the checked-in Git hooks in a fresh clone or container. An
           # existing `core.hooksPath` or personal hook is the contributor's
           # choice and stays.

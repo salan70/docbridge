@@ -6,7 +6,8 @@ DocBridge keeps Markdown documentation and the code files that implement it
 linked. A `<!-- @code path -->` line before a Markdown heading links that
 section to a code file. `docbridge validate` checks the links, and
 `docbridge links` and `docbridge unlinked` show what is related and what is not
-covered.
+covered. With Git installed, `docbridge review --staged` lists unchanged
+sections linked to code you staged.
 
 DocBridge is a single native executable. It does not parse code, so it works
 with any language.

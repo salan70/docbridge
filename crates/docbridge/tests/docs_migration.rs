@@ -188,7 +188,7 @@ fn binary_options(command: &str, global_help: &str) -> std::collections::BTreeSe
             .to_owned()
     };
     let mut set = options(&line("Read commands:"));
-    if matches!(command, "links" | "unlinked") {
+    if matches!(command, "links" | "unlinked" | "review") {
         set.extend(options(&line(&format!("{command}:"))));
     }
     set
@@ -216,7 +216,9 @@ fn help_and_command_guide_agree() {
     let help = Project::new().run(&["--help"]);
     assert_eq!(help.status.code(), Some(0));
     let help = text(&help.stdout);
-    let commands = ["validate", "links", "unlinked", "init", "deinit", "docs"];
+    let commands = [
+        "validate", "links", "unlinked", "review", "init", "deinit", "docs",
+    ];
     let guide = fs::read_to_string(crate_dir().join("guides/commands.md")).unwrap();
     let spec = fs::read_to_string(crate_dir().join("../../docs/specs/vnext-contracts.md")).unwrap();
     let syntax = section(&spec, "## Commands", "## Output model");
