@@ -1,8 +1,55 @@
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+use std::{cmp::Ordering, fmt};
+
+/// The diagnostic codes of the public contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagnosticCode {
+    Annotation,
+    Configuration,
+    InvalidPath,
+    Link,
+    ReadDirectory,
+    ReadFile,
+    ReadMetadata,
+    Review,
+    Selector,
+    UnsafePath,
+    Usage,
+}
+
+impl DiagnosticCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Annotation => "annotation",
+            Self::Configuration => "configuration",
+            Self::InvalidPath => "invalid-path",
+            Self::Link => "link",
+            Self::ReadDirectory => "read-directory",
+            Self::ReadFile => "read-file",
+            Self::ReadMetadata => "read-metadata",
+            Self::Review => "review",
+            Self::Selector => "selector",
+            Self::UnsafePath => "unsafe-path",
+            Self::Usage => "usage",
+        }
+    }
+}
+
+impl fmt::Display for DiagnosticCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for DiagnosticCode {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct QueryDiagnostic {
-    pub code: String,
+    pub code: DiagnosticCode,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
@@ -13,21 +60,42 @@ pub struct QueryDiagnostic {
 }
 
 impl QueryDiagnostic {
-    pub fn new(code: &str, path: &str, line: Option<usize>, message: impl Into<String>) -> Self {
+    pub fn new(
+        code: DiagnosticCode,
+        path: &str,
+        line: Option<usize>,
+        message: impl Into<String>,
+    ) -> Self {
         Self {
-            code: code.into(),
+            code,
             path: path.into(),
             line,
             message: message.into(),
             candidates: Vec::new(),
         }
     }
+
+    /// By path, line, code, and message, so output is deterministic.
+    pub(crate) fn output_order(&self, other: &Self) -> Ordering {
+        fn key(d: &QueryDiagnostic) -> (&str, Option<usize>, &str, &str) {
+            (&d.path, d.line, d.code.as_str(), &d.message)
+        }
+        key(self).cmp(&key(other))
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum NodeKind {
+    Section,
+    Code,
+    Preamble,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Node {
     pub id: String,
-    pub kind: String,
+    pub kind: NodeKind,
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -115,7 +183,7 @@ impl Graph {
             (
                 if n.selected {
                     0
-                } else if n.kind != "code" {
+                } else if n.kind != NodeKind::Code {
                     1
                 } else {
                     2
@@ -131,12 +199,12 @@ impl Graph {
             for edge in &self.edges {
                 if edge.source == node.id {
                     out.push_str(&format!("  -> {}\n", edge.target));
-                } else if edge.target == node.id && node.selected && node.kind == "code" {
+                } else if edge.target == node.id && node.selected && node.kind == NodeKind::Code {
                     incoming = true;
                     out.push_str(&format!("  <- {}\n", edge.source));
                 }
             }
-            if node.selected && node.kind == "code" && !incoming {
+            if node.selected && node.kind == NodeKind::Code && !incoming {
                 out.push_str("  (no incoming links)\n");
             }
         }

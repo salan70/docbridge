@@ -1,6 +1,6 @@
 pub use crate::snapshot::ReviewSource;
 use crate::{
-    output::{Graph, QueryDiagnostic},
+    output::{DiagnosticCode, Graph, QueryDiagnostic},
     project::Project,
     query,
 };
@@ -73,7 +73,7 @@ impl Invocation {
         Self::parse_inner(args, cwd).map_err(|mut response| {
             if args.iter().any(|arg| arg == "--json") {
                 let diagnostics = vec![QueryDiagnostic::new(
-                    "usage",
+                    DiagnosticCode::Usage,
                     "",
                     None,
                     response.stderr.trim_end(),
@@ -401,7 +401,7 @@ fn load(
 ) -> Result<Project, Response> {
     Project::load(&read.root).map_err(|message| {
         let diagnostics = vec![QueryDiagnostic::new(
-            "configuration",
+            DiagnosticCode::Configuration,
             "kokoronome.config.json",
             None,
             message,

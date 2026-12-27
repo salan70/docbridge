@@ -1,4 +1,4 @@
-use crate::paths;
+use crate::{output::DiagnosticCode, paths};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -392,7 +392,9 @@ pub fn init(root: &Path, options: &InitOptions, confirm: &mut dyn FnMut(&str) ->
         let dirs = effective_dirs(&root, requested)?;
         // A link inside the managed Skill directory itself is never followed.
         for skipped in &found.skipped {
-            if skipped.code == "unsafe-path" && dirs.iter().any(|d| under(&skipped.path, d)) {
+            if skipped.code == DiagnosticCode::UnsafePath
+                && dirs.iter().any(|d| under(&skipped.path, d))
+            {
                 return Err(format!(
                     "{} is a link inside the managed Skill directory; {LINK_GUIDANCE}",
                     skipped.path
@@ -671,14 +673,14 @@ pub fn plan_deinit(root: &Path) -> Result<RemovalPlan, String> {
             || in_docs(p)
     })?;
     for paths::Skipped { path, code, reason } in found.skipped {
-        if code == "unsafe-path" && dirs.iter().any(|s| under(&path, s)) {
+        if code == DiagnosticCode::UnsafePath && dirs.iter().any(|s| under(&path, s)) {
             // A link inside the managed Skill directory is rejected the way
             // init rejects it, in the plain and the shared layout alike.
             return Err(format!(
                 "{path} is a link inside the managed Skill directory; {LINK_GUIDANCE}"
             ));
         }
-        if code == "unsafe-path" && SKILL_DIRS.iter().any(|s| under(s, &path)) {
+        if code == DiagnosticCode::UnsafePath && SKILL_DIRS.iter().any(|s| under(s, &path)) {
             // An ancestor link that resolved inside the project; it is not
             // inspected, followed, or removed.
             plan.skipped.push(format!("{path} ({reason})"));
