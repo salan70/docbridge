@@ -83,8 +83,12 @@ skill-check:
     cargo build --quiet --package docbridge --locked --target-dir {{ target_dir }}
     cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- skill-check {{ target_dir }}/debug/docbridge
 
+# Check the Git index for credentials and unresolved merge conflicts.
+content-check:
+    @cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- content-check
+
 # Offline, read-only gate that CI runs.
-verify: format-check lint test validate skill-check
+verify: content-check format-check lint test validate skill-check
 
 # Check the agent tooling: the vendored skills against their pinned SHA-256
 # values, and the tests of the pstack scripts and agent hooks. Not part of

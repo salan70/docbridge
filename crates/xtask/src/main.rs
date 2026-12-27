@@ -1,5 +1,6 @@
 use std::{path::Path, process::Command};
 mod commit_message;
+mod content_check;
 mod release;
 mod skill_check;
 
@@ -42,10 +43,13 @@ fn execute(
             .and_then(|message| commit_message::check(&message))
             .map(|()| String::new())
             .map_err(|e| (1, e)),
+        Some("content-check") if args.len() == 1 => content_check::check(root, runner)
+            .map(|()| String::new())
+            .map_err(|e| (1, e)),
         _ => Err((
             2,
             "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check DOCBRIDGE_BINARY | \
-             xtask commit-message FILE"
+             xtask commit-message FILE | xtask content-check"
                 .into(),
         )),
     }
