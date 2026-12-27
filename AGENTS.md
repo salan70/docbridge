@@ -32,9 +32,13 @@ Contributor procedures are owned by [Contributor guide](docs/contributing/README
   [Releasing](docs/contributing/releasing.md).
 - A user's explicit instruction overrides a skill's default behavior, but not
   the approval requirements above.
-- For multi-step work, follow [pstack rules](.agents/rules/pstack.md) and the
-  [model table](.agents/rules/pstack-models.md). These repository rules take
-  precedence over global user rules on conflict.
+- Before you delegate, use a pstack skill, or start high-risk work, read the
+  [pstack rules](.agents/rules/pstack.md) and the
+  [model table](.agents/rules/pstack-models.md). Routine work does not need
+  pstack. These repository rules take precedence over global user rules on
+  conflict.
+- Have a separate agent [review](docs/contributing/README.md#review-before-merge)
+  a pull request that changes behavior before you call it ready to merge.
 - Start work that decides a public contract, shared types, or module boundaries
   from the [design default](.agents/rules/pstack.md#design-default).
 - When `tool/hooks/command_guard.py` blocks a command, do not work around it. Fix

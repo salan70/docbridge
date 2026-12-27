@@ -1,6 +1,8 @@
 # pstack in this repository
 
-For a multi-step task, read `.agents/skills/poteto-mode/SKILL.md`, including its project overrides, to choose the relevant Playbook and Principles. Read only the skills the task needs. Skip it for a pure question you can answer from context, a fully specified one-line edit, or when the user opts out.
+pstack is not the default for everyday work. Read `.agents/skills/poteto-mode/SKILL.md`, including its project overrides, only for high-risk work or when the user asks for pstack, and then choose the relevant Playbook and Principles. Read only the skills the task needs. The light [reframe](#reframe-default) is the one exception.
+
+High-risk work is a defect whose cause one investigation did not find, compatibility of a public contract, the design work below, or work split across several agents.
 
 The pstack skills in `.agents/skills/` are a curated subset of Cursor's pstack plugin, vendored verbatim and pinned by `tool/pstack/manifest.json`. See [pstack assets](../../docs/contributing/README.md#pstack-assets) for how to sync and update them.
 
@@ -47,7 +49,7 @@ DocBridge is a Rust CLI and a Cargo workspace. Read TypeScript, React, or Electr
 - One Issue maps to one PR. Split the work into commits inside it. Stack PRs only when the user asks.
 - Follow the branch, commit, and PR conventions in `docs/contributing/README.md#git-and-pull-requests`. Write them in English. Use the PR template.
 - A force-push or any rewrite of a pushed branch needs explicit user approval. Bring in `main` with a merge. Never run `git reset --hard`.
-- Never merge a PR and never arm auto-merge. Merging needs explicit human approval for each PR. The pstack Shipping and Autopilot-full playbooks never run. Never bypass the Git hooks. `tool/hooks/command_guard.py` blocks forced pushes, `git reset --hard`, hook bypasses, and release commands in Claude Code and Codex. Do not work around it; hand the exact command to the user when they want it run.
+- Never merge a PR and never arm auto-merge. Merging needs explicit human approval for each PR. The pstack Shipping and Autopilot-full playbooks never run. Never bypass the Git hooks. `tool/hooks/command_guard.py` blocks forced pushes, `git reset --hard`, hook bypasses, staging the whole tree, and release commands in Claude Code and Codex. Do not work around it; hand the exact command to the user when they want it run.
 
 ## Autonomy and cost
 
@@ -55,7 +57,8 @@ DocBridge is a Rust CLI and a Cargo workspace. Read TypeScript, React, or Electr
 - Product and taste decisions belong to the user. Ask with options, the recommended one first, instead of deciding them.
 - Never write global settings (`~/.cursor`, `~/.claude`, `~/.codex`) or install plugins.
 - Never edit a vendored skill. A change goes into `tool/pstack/overlays/` and `python3 tool/pstack/pstack.py sync`, and only with the user's approval, because the overlay changes what every contributor's agent reads.
-- A mandatory fan-out, panel, or cross-model review runs at its smallest useful size: one subagent unless the risk of the task earns more. Run a cross-model review only when the user asks. Do not arm recurring loops unless the user asks.
+- A mandatory fan-out, panel, or cross-model review runs at its smallest useful size: one subagent unless the risk of the task earns more. The [review before merge](../../docs/contributing/README.md#review-before-merge) is one pass by one agent on the thread's provider. Run a cross-model review only when the user asks. Do not arm recurring loops unless the user asks.
+- When you stop with work unfinished, push the branch and write what remains and the next step in the draft pull request's Review notes, so that another agent can continue without this thread.
 - When a delegation fails on a short-lived rate limit, wait until the reset time in the error, then retry the delegations one at a time.
 
 ## Context and delegation

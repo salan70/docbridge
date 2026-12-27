@@ -12,9 +12,10 @@ visible.
 Entering the shell sets `core.hooksPath` to `.githooks` when it is unset, so the
 Git hooks also run in a fresh clone or container. Without Nix, run `just setup`.
 
-- `pre-commit` runs only the fast read-only checks, `just format-check` and
-  `just validate`, over the working tree, not only the staged snapshot, and never
-  modifies files.
+- `pre-commit` runs only fast read-only checks and never modifies files.
+  `just content-check` looks for credentials and unresolved merge conflicts in
+  the index. `just format-check` and `just validate` run over the working tree,
+  not only the staged snapshot.
 - `commit-msg` checks the subject format in
   [Git and pull requests](#git-and-pull-requests).
 
@@ -46,7 +47,7 @@ Run the full read-only gate before you report a change complete:
 just verify
 ```
 
-It covers formatting checks, lint, the workspace tests, `docbridge validate`
+It covers `just content-check`, formatting checks, lint, the workspace tests, `docbridge validate`
 on this repository, and `just skill-check`, which fails when the checked-in
 skill differs from what `init` emits. `just format` applies deterministic
 formatting.
@@ -107,6 +108,26 @@ Breaking changes use `!` after the type/scope and a `BREAKING CHANGE:` footer.
 
 Use the PR template.
 
+### Review before merge
+
+A PR that an agent wrote and that changes behavior, a workflow, or an agent rule
+gets one review by an agent that did not write it. Wording and formatting changes
+do not need one. The review covers the whole diff once: the acceptance criteria,
+the changed behavior, regressions in normal use, and data loss. Leave unlikely
+inputs and design improvements outside the change alone unless the request asks
+for an adversarial review.
+
+| Severity | Meaning                                                  | Before merge   |
+| -------- | -------------------------------------------------------- | -------------- |
+| P0       | Data loss, a security breach, or a blocked release       | Fix            |
+| P1       | An unmet acceptance criterion or a regression users see  | Fix            |
+| P2       | A defect that needs rare conditions or has little effect | Fix or note it |
+| nit      | A preference that does not affect behavior               | Optional       |
+
+The author fixes the findings and verifies each fix; do not request a second
+review. Record the result under Verification in the PR. The review does not
+replace the human approval to merge.
+
 A PR with a user-facing change adds its entry under `## [Unreleased]` in
 `CHANGELOG.md`; other PRs leave versions and the CHANGELOG unchanged.
 
@@ -137,11 +158,11 @@ Everything in `tool/pstack/` uses only the Python 3 standard library.
 Every hook does nothing when `python3` or its script is missing, and a failure inside a hook never blocks the agent.
 Codex asks you to trust the project hooks once, through `/hooks`.
 
-| Hook                          | Effect                                                                                                    |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `tool/hooks/command_guard.py` | Blocks shell commands that bypass the Git hooks, force-push, run `git reset --hard`, or publish a release |
-| `tool/pstack/spawn_guard.py`  | Advises when a subagent spawn omits its model or effort                                                   |
-| `pstack.py models show`       | Adds the personal model overrides to a new Claude Code session                                            |
+| Hook                          | Effect                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `tool/hooks/command_guard.py` | Blocks shell commands that bypass the Git hooks, force-push, run `git reset --hard`, stage the whole tree, or publish a release |
+| `tool/pstack/spawn_guard.py`  | Advises when a subagent spawn omits its model or effort                                                                         |
+| `pstack.py models show`       | Adds the personal model overrides to a new Claude Code session                                                                  |
 
 The command guard reads the command text only. It catches slips and is not a permission boundary; branch protection and the `release` environment are.
 Add a rule there only when GitHub cannot enforce it on the server, and add its blocked and allowed examples to `tool/hooks/test_command_guard.py`.
@@ -172,6 +193,14 @@ Link normative sections and design references to the Rust file implementing them
 Tests, re-export modules, process prose, and overviews can remain unlinked; zero unlinked items is not a goal.
 Run `just links <path> --include-content` for changed linked sections and confirm agreement or update counterparts.
 Historical CHANGELOG links remain unchanged even when their targets have retired.
+
+### Code comments
+
+Write a comment only for what names, types, and tests cannot say: why the code
+takes a surprising path, a constraint from a platform or dependency, or the
+contract of a public item. Do not narrate the code, record its history, or keep
+commented-out code. When a comment explains a surprise in our own code, change
+the code first.
 
 ### Test conventions
 
