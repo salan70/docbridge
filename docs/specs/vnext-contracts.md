@@ -14,6 +14,7 @@ The CLI has no language parsers, LSP or editor integration, in-code annotations,
 docbridge validate [--root <directory>] [--json]
 docbridge links [--root <directory>] [--json] [--stdin] [--include-content] [--sections] [--ignore-unmanaged] [selectors...]
 docbridge unlinked [--root <directory>] [--json] [--stdin] [--ignore-unmanaged] [selectors...]
+docbridge review (--staged | --base <revision>) [--root <directory>] [--json] [--include-content]
 docbridge init [--root <directory>] [--dry-run] [--yes] [--force] [--claude]
 docbridge deinit [--dry-run]
 docbridge docs [list | show <name>]
@@ -71,7 +72,7 @@ IDs and ordering are deterministic and root-relative. `complete` is false when a
 
 ## Diagnostics
 
-Diagnostics in `validate --json`, `links --json`, and `unlinked --json`:
+These diagnostics apply to `validate`, `links`, `unlinked`, and `review` with `--json`.
 
 ```ts
 type QueryDiagnostic = {
@@ -95,6 +96,7 @@ type QueryDiagnostic = {
 | `read-file`      | A managed file is unreadable, not UTF-8, or binary                                    |
 | `read-metadata`  | File metadata could not be read                                                       |
 | `usage`          | Invalid CLI arguments (with `--json`, reported as a diagnostic)                       |
+| `review`         | Git could not resolve a comparison or supply the requested snapshots                  |
 
 A selector naming an unmanaged path — a file, or the file part of `file#section` — reports `file is not a discovered managed file` with the applicable reasons: the path is outside every `include.code.paths` entry, its extension is missing from `include.code.extensions`, an `exclude.code` pattern matches it, or, for a `.md` path, it is outside every `include.docs` entry. The message points to `docbridge.config.json` and `docbridge docs show configuration`. A managed path that is missing or unreadable on disk keeps the bare message, and a section selector on a managed file or an existing directory keeps `section does not exist` with its candidate IDs.
 
@@ -148,6 +150,30 @@ Other commands:
 - Text output with content uses separate `Links` and `Contents` sections. Treat LF and CRLF as line breaks while preserving the stored content bytes in content output.
 - `unlinked` reports meaningful pre-heading or headingless content as a separate document region. A linked parent covers all descendants. When only a child is linked, report the parent's uncovered region without including the covered child as an unlinked item.
 - When an unlinked section and its descendants are all unlinked, report the topmost region with descendants nested under it. A section whose only annotations are invalid is not counted as successfully linked; its diagnostics remain visible.
+
+<!-- @code crates/docbridge/src/review.rs -->
+<!-- @code crates/docbridge/src/snapshot.rs -->
+
+## Review unchanged sections
+
+`review` requires Git. Choose exactly one comparison.
+
+- `--staged` compares HEAD with the index. Exclude intent-to-add entries. An unborn branch has an empty baseline. Unmerged entries inside the selected project root cause the comparison to fail. Conflicts outside that root have no effect.
+- `--base <revision>` compares the merge base of the revision and HEAD with HEAD. The index has no effect.
+
+The target snapshot supplies the configuration, links, and content. Ignore the working tree.
+A code file changes if its blob ID differs at the same path, including a new path.
+Compare each directly linked section with the same ID in the baseline.
+Compare bytes from the heading through its descendants, excluding annotations attached to the following section.
+If a duplicate heading renumbers a section or one of its ancestors, compare the sequence of ancestor titles and the section text.
+Use this match only if that combination occurs exactly once in the file in each snapshot.
+Line shifts alone do not count as edits.
+
+JSON contains `candidates`, `diagnostics`, and `complete`. Sort candidates by section ID.
+Each entry has `id`, `path`, one-based `line` and `end_line`, and sorted, unique `changed_code` paths.
+`--include-content` adds `content` to JSON and prints the section after the paths in text mode.
+A complete report exits 0, even with candidates. Broken links, incomplete scans, or Git errors exit 1.
+Invalid arguments exit 3.
 
 <!-- @code crates/docbridge/src/lifecycle.rs -->
 <!-- @code crates/docbridge/src/cli_lifecycle.rs -->
