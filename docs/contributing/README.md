@@ -22,15 +22,25 @@ Outside the shell, prefix a command with `nix develop -c`.
 
 Without Nix, install the packages that `flake.nix` lists, then run `just setup` to turn on the hooks. Only `just audit` cannot run without Nix.
 
+## Design rules
+
+- Remove what a change makes unnecessary before you add to it.
+- Make the smallest change that solves the problem. Add a layer only when it removes a branch or an invalid state.
+- Fit a new requirement into the design as if it had been there from the start. Migrate every caller and delete the old path in the same pull request.
+- Parse input into a typed value at the boundary, and trust that type inside.
+- Judge output, errors, and exit codes from the CLI user's side.
+
+These rules draw on [pstack](https://github.com/cursor/plugins/tree/main/pstack), which you do not need to install.
+
 ## Verification
 
 Run `just verify` before you report a change complete. `just format` fixes formatting.
 
-| If you change                                  | Also run                                     |
-| ---------------------------------------------- | -------------------------------------------- |
-| The Nix package                                | `nix build .#kokoronome`, `just flake-check` |
-| `tool/`, agent hook settings, or vendored text | `just agent-check`                           |
-| Dependencies                                   | `just audit`                                 |
+| If you change                  | Also run                                     |
+| ------------------------------ | -------------------------------------------- |
+| The Nix package                | `nix build .#kokoronome`, `just flake-check` |
+| `tool/` or agent hook settings | `just agent-check`                           |
+| Dependencies                   | `just audit`                                 |
 
 CI also tests the five release targets natively. A pass on your machine does not cover Windows.
 
@@ -109,14 +119,13 @@ See [Infrastructure ownership](releasing.md#infrastructure-ownership).
 ## Coding agents
 
 Agents read `AGENTS.md`, which `CLAUDE.md` imports. Skills live in `.agents/skills/`, and `.claude/skills` is a symlink to it.
+Commit a skill only if it describes work specific to this repository. Keep general workflow skills and model choices in your own agent settings.
 
 `.claude/settings.json` and `.codex/hooks.json` register the same guards. Codex asks you to trust them once, through `/hooks`.
 
 | Hook                          | Effect                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `tool/hooks/command_guard.py` | Blocks commands that bypass the Git hooks, stage everything, discard or force-push work, or publish a release |
-| `tool/pstack/spawn_guard.py`  | Advises when a subagent spawn omits its model or effort                                                       |
-| `pstack.py models show`       | Adds the personal model overrides to a new Claude Code session                                                |
 
 The command guard catches slips. It is not a permission boundary.
 Add a rule only when GitHub cannot enforce it, with examples in `tool/hooks/test_command_guard.py`.
@@ -133,21 +142,5 @@ fi
 ```
 
 - A project thread does not run the hooks in `.claude/settings.json`, so the command guard does not protect it. The Git hooks still run.
-- Print the model overrides with `python3 tool/pstack/pstack.py models show` before the first delegation.
 - `gh pr` and `gh issue` do not work through the GitHub proxy. Use `gh api`.
 - The container is temporary. Push the branch before you stop.
-
-## pstack assets
-
-`.agents/skills/` also holds skills vendored from Cursor's pstack plugin, plus `deslop` from the sibling cursor-team-kit plugin (both MIT).
-`tool/pstack/manifest.json` pins the upstream commit and the SHA-256 of every vendored file.
-`tool/pstack/NOTICE` records provenance; `tool/pstack/upstream/` holds the upstream licenses and vendored reference files such as the harness doc and the `comment-sicko` brief.
-Everything in `tool/pstack/` uses only the Python 3 standard library.
-
-- `just agent-check` verifies the vendored files offline and runs the tooling tests. It needs `python3`, so it is not part of `just verify`; CI runs both.
-- Never edit a vendored file. `python3 tool/pstack/pstack.py sync` restores every file from the pin and needs network access.
-- The formatters skip the vendored skills. `.oxfmtrc.json` and `.rumdl.toml` list each one, because reformatting breaks the hashes. A new vendored skill needs its own entry, with the approval that `AGENTS.md` requires.
-- To move the pin, run `python3 tool/pstack/pstack.py propose-update --pin <40-character SHA> --output <file>`. It writes a candidate manifest and lists the added, changed, and removed files. Review them, replace `manifest.json`, then run `sync` and `status`.
-- A project overlay lives in `tool/pstack/overlays/` and is registered under `overlays` in the manifest. `sync` appends it after a `<!-- pstack project overlay: ... -->` marker. Change the overlay, never the vendored text.
-- `.agents/rules/pstack.md` holds the rules that override the vendored skills. `.agents/rules/pstack-models.md` maps work to a model level (`high`, `mid`, `low`) and an effort range per provider: pick the level by the difficulty of the work, then an effort inside its range.
-- Personal model choices stay outside git; see [Overrides](../../.agents/rules/pstack-models.md#overrides).
