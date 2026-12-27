@@ -1,7 +1,7 @@
 use crate::{
     config::{self, Config},
-    output::{DiagnosticCode, Node, QueryDiagnostic},
-    project::{decode_text, managed_kinds, Project},
+    output::{DiagnosticCode, Diagnostics, Node, QueryDiagnostic},
+    project::{classify, decode_text, Managed, Project},
     snapshot::{blobs, snapshots, ReviewSource, Snapshot},
 };
 use serde::Serialize;
@@ -25,16 +25,15 @@ struct Candidate {
 #[derive(Serialize)]
 pub(crate) struct Report {
     candidates: Vec<Candidate>,
-    pub(crate) diagnostics: Vec<QueryDiagnostic>,
-    pub(crate) complete: bool,
+    #[serde(flatten)]
+    pub(crate) diagnostics: Diagnostics,
 }
 
 impl Report {
-    pub(crate) fn failed(diagnostics: Vec<QueryDiagnostic>) -> Self {
+    pub(crate) fn failed(diagnostic: QueryDiagnostic) -> Self {
         Self {
             candidates: Vec::new(),
-            diagnostics,
-            complete: false,
+            diagnostics: diagnostic.into(),
         }
     }
 
@@ -57,7 +56,7 @@ impl Report {
 }
 
 pub(crate) fn run(root: &Path, source: &ReviewSource, content: bool) -> Report {
-    compare(root, source, content).unwrap_or_else(|error| Report::failed(vec![error]))
+    compare(root, source, content).unwrap_or_else(Report::failed)
 }
 
 fn configuration(root: &Path, snapshot: &Snapshot) -> Result<Config, String> {
@@ -114,7 +113,6 @@ fn compare(root: &Path, source: &ReviewSource, content: bool) -> Result<Report, 
     Ok(Report {
         candidates,
         diagnostics: project.diagnostics,
-        complete: project.complete,
     })
 }
 
@@ -191,16 +189,18 @@ fn load_projects(
         }
     }
     for (path, id) in &after.files {
-        let (code, docs) = managed_kinds(&current.config, path);
-        if code || docs {
-            let old = before.files.get(path).filter(|old| docs && *old != id);
-            managed.push((path, id, docs, old));
+        if let Ok(kind) = classify(&current.config, path) {
+            let old = before
+                .files
+                .get(path)
+                .filter(|old| kind == Managed::Docs && *old != id);
+            managed.push((path, id, kind, old));
             ids.insert(id.clone());
             ids.extend(old.cloned());
         }
     }
     let data = blobs(root, &ids)?;
-    for (path, id, docs, old) in managed {
+    for (path, id, kind, old) in managed {
         let read = |id: &str| {
             config::validate_path(path)?;
             let bytes = data
@@ -208,16 +208,18 @@ fn load_projects(
                 .ok_or_else(|| format!("missing or unsafe Git blob: {path}"))?;
             decode_text(path, bytes.clone())
         };
-        current.add_file(path.clone(), docs, read(id));
+        current.add_file(path.clone(), kind, read(id));
         if let Some(old) = old {
             previous.add_file(
                 path.clone(),
-                true,
+                kind,
                 read(old).map_err(|e| format!("baseline: {e}")),
             );
         }
     }
     previous.build_nodes();
-    current.diagnostics.append(&mut previous.diagnostics);
+    current
+        .diagnostics
+        .extend(std::mem::take(&mut previous.diagnostics));
     Ok((current.finish(), previous))
 }

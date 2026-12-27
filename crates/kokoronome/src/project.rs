@@ -2,7 +2,7 @@ use crate::{
     config::{self, Config},
     markdown,
     model::Document,
-    output::{DiagnosticCode, Edge, Node, NodeKind, QueryDiagnostic},
+    output::{DiagnosticCode, Diagnostics, Edge, Node, NodeKind, QueryDiagnostic},
     paths,
 };
 use std::{
@@ -24,8 +24,7 @@ pub struct Project {
     pub files: BTreeMap<String, SourceFile>,
     pub nodes: BTreeMap<String, Node>,
     pub edges: Vec<Edge>,
-    pub diagnostics: Vec<QueryDiagnostic>,
-    pub complete: bool,
+    pub diagnostics: Diagnostics,
 }
 
 /// Read managed text under the canonical `root`. Links are rejected, and each
@@ -78,21 +77,11 @@ pub(crate) fn slug(title: &str) -> String {
     }
 }
 
-/// The configured kinds that manage `relative` as a file: code needs an
-/// include scope, a configured extension, and no exclusion; docs need a `.md`
-/// suffix under `include.docs`. Discovery walks broadly with `relevant` and
-/// keeps only these files.
-pub(crate) fn managed_kinds(config: &Config, relative: &str) -> (bool, bool) {
-    let code = config.include.code.paths.iter().any(|p| p.covers(relative))
-        && config
-            .include
-            .code
-            .extensions
-            .iter()
-            .any(|e| relative.ends_with(e))
-        && !config.exclude.code.iter().any(|p| p.covers(relative));
-    let docs = relative.ends_with(".md") && config.include.docs.iter().any(|p| p.covers(relative));
-    (code, docs)
+/// How the configuration manages a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Managed {
+    Code,
+    Docs,
 }
 
 /// A configuration check that keeps `relative` out of the managed set.
@@ -133,32 +122,22 @@ fn extension(relative: &str) -> Option<String> {
     }
 }
 
-/// Every reason `relative` is not a managed file, mirroring `managed_kinds`;
-/// the list is empty exactly when the configuration manages the path. A `.md`
-/// path reports only the docs-side reason; any other path reports each failed
-/// code-side check.
-pub(crate) fn unmanaged_reasons(config: &Config, relative: &str) -> Vec<Unmanaged> {
-    let (code, docs) = managed_kinds(config, relative);
-    if code || docs {
-        return Vec::new();
+/// How the configuration manages `relative` as a file, or every reason it does
+/// not: docs need a `.md` suffix under `include.docs`; code needs an include
+/// scope, a configured extension, and no exclusion. An unmanaged `.md` path
+/// reports only the docs-side reason. Discovery walks broadly with `relevant`
+/// and keeps only managed files.
+pub(crate) fn classify(config: &Config, relative: &str) -> Result<Managed, Vec<Unmanaged>> {
+    let markdown = relative.ends_with(".md");
+    if markdown && config.include.docs.iter().any(|p| p.covers(relative)) {
+        return Ok(Managed::Docs);
     }
+    let code = &config.include.code;
     let mut reasons = Vec::new();
-    if relative.ends_with(".md") {
-        if !config.include.docs.iter().any(|p| p.covers(relative)) {
-            reasons.push(Unmanaged::OutsideDocs);
-        }
-        return reasons;
-    }
-    if !config.include.code.paths.iter().any(|p| p.covers(relative)) {
+    if !code.paths.iter().any(|p| p.covers(relative)) {
         reasons.push(Unmanaged::OutsideCodePaths);
     }
-    if !config
-        .include
-        .code
-        .extensions
-        .iter()
-        .any(|e| relative.ends_with(e))
-    {
+    if !code.extensions.iter().any(|e| relative.ends_with(e)) {
         reasons.push(match extension(relative) {
             Some(extension) => Unmanaged::ExtensionNotListed(extension),
             None => Unmanaged::NoExtension,
@@ -167,7 +146,13 @@ pub(crate) fn unmanaged_reasons(config: &Config, relative: &str) -> Vec<Unmanage
     if let Some(pattern) = config.exclude.code.iter().find(|p| p.covers(relative)) {
         reasons.push(Unmanaged::Excluded(pattern.as_str().to_owned()));
     }
-    reasons
+    if reasons.is_empty() {
+        Ok(Managed::Code)
+    } else if markdown {
+        Err(vec![Unmanaged::OutsideDocs])
+    } else {
+        Err(reasons)
+    }
 }
 
 impl Project {
@@ -189,16 +174,13 @@ impl Project {
             files: BTreeMap::new(),
             nodes: BTreeMap::new(),
             edges: Vec::new(),
-            diagnostics: Vec::new(),
-            complete: true,
+            diagnostics: Diagnostics::default(),
         }
     }
 
     pub(crate) fn finish(mut self) -> Self {
         self.build_nodes();
         self.resolve();
-        self.diagnostics.sort_by(QueryDiagnostic::output_order);
-        self.complete = self.diagnostics.is_empty();
         self
     }
 
@@ -216,8 +198,7 @@ impl Project {
     /// Whether the configured include/exclude patterns manage `relative` as a
     /// file. The file may still be missing, unreadable, or unsafe on disk.
     pub(crate) fn manages(&self, relative: &str) -> bool {
-        let (code, docs) = managed_kinds(&self.config, relative);
-        code || docs
+        classify(&self.config, relative).is_ok()
     }
 
     pub(crate) fn relevant(&self, path: &str) -> bool {
@@ -242,19 +223,21 @@ impl Project {
             self.error(skipped.code, &skipped.path, None, skipped.reason);
         }
         for relative in found.files {
-            let (code, docs) = managed_kinds(&self.config, &relative);
-            if !code && !docs {
+            let Ok(kind) = classify(&self.config, &relative) else {
                 continue;
-            }
+            };
             let text = read_text(&self.root, &relative);
-            self.add_file(relative, docs, text);
+            self.add_file(relative, kind, text);
         }
     }
 
-    pub(crate) fn add_file(&mut self, path: String, docs: bool, text: Result<String, String>) {
+    pub(crate) fn add_file(&mut self, path: String, kind: Managed, text: Result<String, String>) {
         match text {
             Ok(text) => {
-                let document = docs.then(|| markdown::parse(&text));
+                let document = match kind {
+                    Managed::Code => None,
+                    Managed::Docs => Some(markdown::parse(&text)),
+                };
                 self.files.insert(path, SourceFile { text, document });
             }
             Err(e) => self.error(DiagnosticCode::ReadFile, &path, None, e),
@@ -329,7 +312,7 @@ impl Project {
     }
 
     fn resolve(&mut self) {
-        let mut diagnostics = Vec::new();
+        let mut diagnostics = Diagnostics::default();
         let mut edges = BTreeSet::new();
         for (path, file) in &self.files {
             let Some(document) = &file.document else {
