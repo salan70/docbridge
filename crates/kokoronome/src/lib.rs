@@ -1,4 +1,9 @@
-#![deny(clippy::print_stdout, clippy::print_stderr, clippy::exit)]
+#![deny(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::exit,
+    clippy::disallowed_methods
+)]
 
 pub mod cli;
 mod cli_lifecycle;
