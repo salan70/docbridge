@@ -16,7 +16,9 @@ Rules for coding agents. The [Contributor guide](docs/contributing/README.md) ap
 
 ## Rules
 
-- **Merging a pull request requires explicit human approval.** You may branch,
+- **Merge a pull request only if it meets every
+  [condition for an agent](docs/contributing/merging.md#conditions-for-an-agent).**
+  Otherwise get the owner's explicit approval for that pull request. You may branch,
   commit, push, and open pull requests through the `git-workflow` skill. Only a
   maintainer publishes a release.
 - Write the test first for a logic change, and report the observed RED and GREEN
