@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
 
+# Pull requests from forks get a read-only token and no secrets; every run uses
+# the same limits.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

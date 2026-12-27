@@ -43,6 +43,11 @@ Contributor procedures are owned by [Contributor guide](docs/contributing/README
   `git-workflow` skill. **Merging a pull request requires explicit human
   approval.** Only a maintainer publishes a release; see
   [Releasing](docs/contributing/releasing.md).
+- Never make a contributor's build, test, or pull request depend on a secret or a
+  private repository. Request cloud resources and credentials as
+  [External resources](docs/contributing/README.md#external-resources) describes,
+  and keep the maintainer's private infrastructure details out of this public
+  repository.
 - A user's explicit instruction overrides a skill's default behavior, but not
   the approval requirements above.
 - For multi-step work, follow [pstack rules](.agents/rules/pstack.md) and the

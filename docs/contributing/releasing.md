@@ -4,6 +4,22 @@ Maintainer reference for releasing a version and the repository configuration it
 needs. CHANGELOG entries and the release pull request are in
 [Contributor guide](README.md#git-and-pull-requests).
 
+## Infrastructure ownership
+
+This repository documents every setting its workflows depend on:
+[branch protection](#branch-protection) and the
+[`release` environment](#required-configuration). A fork can reproduce both.
+
+The maintainer keeps the inventory of accounts, credentials, and cloud resources
+outside this repository, in private records. The two meet only by name: this
+repository says how a resource is used, and the private records say that it
+exists, who can access it, and when it expires. Do not copy those records, or
+links to them, into this repository, its issues, or its pull requests.
+
+A change that adds, renames, or stops using a secret, environment, or external
+account updates this page in the same pull request, and the maintainer updates
+the private records before the merge.
+
 ## Branch protection
 
 `main` is protected as follows:

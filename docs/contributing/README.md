@@ -72,6 +72,19 @@ fi
 Issues are optional. Open one to report a problem or to agree on scope before
 you invest in a large change.
 
+## External resources
+
+Building, testing, and opening a pull request need no secret, cloud account, or
+access to a private repository. Pull request CI runs without secrets and with a
+read-only token, so a pull request from a fork gets the same checks as one from
+a branch here. Keep it that way: do not use `pull_request_target`, and do not
+make a required check depend on a secret.
+
+If a change needs a cloud resource, a credential, or an external account, open an
+issue first. State what is needed, the permissions, why, and any deadline, but
+never a value. A maintainer decides and provisions it; see
+[Infrastructure ownership](releasing.md#infrastructure-ownership).
+
 ## Verification
 
 Run the full read-only gate before you report a change complete:
