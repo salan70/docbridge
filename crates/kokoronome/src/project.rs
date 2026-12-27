@@ -48,7 +48,7 @@ pub(crate) fn line_at(text: &str, offset: usize) -> usize {
         .count()
 }
 
-fn last_line(text: &str, start: usize, end: usize) -> usize {
+pub(crate) fn last_line(text: &str, start: usize, end: usize) -> usize {
     if end <= start {
         line_at(text, start)
     } else {

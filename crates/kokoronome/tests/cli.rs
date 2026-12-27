@@ -1880,7 +1880,7 @@ fn diagnostics_are_ordered_by_path_line_code_and_message() {
         "docs/a.md",
         &format!("{broken}{}<!-- @code src/late.rs -->\n", "\n".repeat(8)),
     );
-    let (_, v) = p.json(&[
+    let (o, v) = p.json(&[
         "links",
         "--json",
         "docs/b.md#z",
@@ -1925,6 +1925,14 @@ fn diagnostics_are_ordered_by_path_line_code_and_message() {
             json!(["docs/b.md", 1, "link", missing]),
         ]
     );
+    let stderr = String::from_utf8(o.stderr).unwrap();
+    assert!(
+        stderr.contains(&format!("\ndocs/a.md:1: link: {missing}\n")),
+        "{stderr}"
+    );
+    // The three problems in the files, without those of the selectors.
+    let (_, v) = p.json(&["validate", "--json"]);
+    assert_eq!(v["summary"]["errors"], 3);
 }
 
 #[test]
@@ -1985,4 +1993,64 @@ fn content_text_ends_each_block_with_one_newline() {
     let text = String::from_utf8(output.stdout).unwrap();
     let (_, contents) = text.split_once("\nContents\n").unwrap();
     assert_eq!(contents, "src/a.rs:1-1\nends\nsrc/b.rs:1-1\ndoes not\n");
+}
+
+// APFS rejects invalid UTF-8 filenames before discovery can observe them.
+#[cfg(target_os = "linux")]
+#[test]
+fn two_names_that_print_alike_are_two_errors() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let p = project();
+    fs::create_dir(p.join("docs")).unwrap();
+    for name in [b"\xfe.md", b"\xff.md"] {
+        fs::write(p.join("docs").join(OsStr::from_bytes(name)), "").unwrap();
+    }
+    let (_, v) = p.json(&["validate", "--json"]);
+    assert_eq!(v["summary"]["errors"], 2);
+    assert_eq!(v["diagnostics"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn repeated_headings_are_numbered_in_order() {
+    let p = project();
+    p.write("docs/a.md", "# A\n# A\n# A\n# A\n");
+    let output = p.run(&["links", "--sections"]);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "docs/a.md#a # A\ndocs/a.md#a-2 # A\ndocs/a.md#a-3 # A\ndocs/a.md#a-4 # A\n"
+    );
+}
+
+#[test]
+fn content_of_adjacent_sections_stays_in_separate_blocks() {
+    let p = project();
+    p.write("docs/a.md", "# A\n# B\n## C\n");
+    let (_, v) = p.json(&["links", "--sections", "--include-content", "--json"]);
+    let blocks: Vec<_> = v["contents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| json!([b["id"], b["text"]]))
+        .collect();
+    assert_eq!(
+        blocks,
+        [
+            json!(["docs/a.md:1-1", "# A\n"]),
+            json!(["docs/a.md:2-3", "# B\n## C\n"]),
+        ]
+    );
+}
+
+#[test]
+fn an_unlinked_preamble_ends_before_the_first_heading() {
+    let p = project();
+    p.write("docs/a.md", "one\ntwo\n# A\n");
+    let (_, v) = p.json(&["unlinked", "--json"]);
+    let preamble = &v["nodes"][0];
+    assert_eq!(preamble["id"], "docs/a.md#@preamble");
+    assert_eq!(preamble["end_line"], 2);
+    assert_eq!(
+        preamble["regions"],
+        json!([{"start_line": 1, "end_line": 2}])
+    );
 }

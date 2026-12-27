@@ -5,7 +5,7 @@ use crate::{
         QueryDiagnostic, Region,
     },
     paths::under,
-    project::{classify, line_at, slug, Project, Unmanaged},
+    project::{classify, last_line, line_at, slug, Project, Unmanaged},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -300,7 +300,7 @@ fn graph(
     retained: BTreeSet<String>,
     selected: &BTreeSet<String>,
     edges: Vec<Edge>,
-    diagnostics: Diagnostics,
+    mut diagnostics: Diagnostics,
     include_content: bool,
 ) -> Graph {
     let mut nodes: Vec<_> = retained
@@ -311,6 +311,7 @@ fn graph(
         node.selected = selected.contains(&node.id);
     }
     nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
+    diagnostics.dedup();
     let contents = include_content.then(|| content_blocks(project, &mut nodes));
     Graph {
         nodes,
@@ -416,11 +417,7 @@ fn content_blocks(project: &Project, nodes: &mut [Node]) -> Vec<ContentBlock> {
         let source = &project.files[&path].text;
         for (start, end) in merged {
             let start_line = line_at(source, start);
-            let end_line = if end > start {
-                line_at(source, end - 1)
-            } else {
-                start_line
-            };
+            let end_line = last_line(source, start, end);
             let id = format!("{path}:{start_line}-{end_line}");
             for node in nodes
                 .iter_mut()
@@ -518,6 +515,7 @@ pub fn unlinked(project: &Project, request: &Request) -> Graph {
             .first()
             .map_or(file.text.len(), |s| s.source.start);
         if meaningful(&file.text[..end]) {
+            let end_line = last_line(&file.text, 0, end);
             nodes.push(Node {
                 id: format!("{path}#@preamble"),
                 kind: NodeKind::Preamble,
@@ -526,20 +524,12 @@ pub fn unlinked(project: &Project, request: &Request) -> Graph {
                 level: None,
                 parents: Vec::new(),
                 line: 1,
-                end_line: if end > 0 {
-                    line_at(&file.text, end - 1)
-                } else {
-                    1
-                },
+                end_line,
                 content: None,
                 children: Vec::new(),
                 regions: vec![Region {
                     start_line: 1,
-                    end_line: if end > 0 {
-                        line_at(&file.text, end - 1)
-                    } else {
-                        1
-                    },
+                    end_line,
                 }],
                 selected: false,
                 start: 0,
@@ -549,6 +539,7 @@ pub fn unlinked(project: &Project, request: &Request) -> Graph {
     }
     let mut nodes = keep_selected(nodes, &selection);
     nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
+    diagnostics.dedup();
     Graph {
         nodes,
         edges: Vec::new(),

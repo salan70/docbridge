@@ -1,5 +1,5 @@
 use serde::{ser::SerializeStruct, Serialize, Serializer};
-use std::{cmp::Ordering, collections::BTreeSet, fmt};
+use std::{cmp::Ordering, fmt};
 
 /// The diagnostic codes of the public contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,18 +92,25 @@ impl PartialOrd for QueryDiagnostic {
     }
 }
 
-/// The problems behind a result, in output order without repeats. Serializes as
+/// The problems behind a result, in output order. Serializes as
 /// the fields `diagnostics` and `complete`, so the two cannot disagree.
 #[derive(Debug, Clone, Default)]
-pub struct Diagnostics(BTreeSet<QueryDiagnostic>);
+pub struct Diagnostics(Vec<QueryDiagnostic>);
 
 impl Diagnostics {
     pub(crate) fn push(&mut self, diagnostic: QueryDiagnostic) {
-        self.0.insert(diagnostic);
+        let at = self.0.partition_point(|other| *other <= diagnostic);
+        self.0.insert(at, diagnostic);
     }
 
     pub(crate) fn extend(&mut self, other: Self) {
         self.0.extend(other.0);
+        self.0.sort();
+    }
+
+    /// Removes repeats, such as those of two selectors that name one path.
+    pub(crate) fn dedup(&mut self) {
+        self.0.dedup();
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = &QueryDiagnostic> {
@@ -122,7 +129,7 @@ impl Diagnostics {
 
 impl From<QueryDiagnostic> for Diagnostics {
     fn from(diagnostic: QueryDiagnostic) -> Self {
-        Self(BTreeSet::from([diagnostic]))
+        Self(vec![diagnostic])
     }
 }
 
