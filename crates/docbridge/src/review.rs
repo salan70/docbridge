@@ -120,21 +120,26 @@ fn unchanged(previous: &Project, current: &Project, node: &Node, text: &str) -> 
     {
         return true;
     }
-    let unique_sibling = |project: &Project| {
+    let parent_titles = node.parents.iter().map(|id| &current.nodes[id].title);
+    let unique_match = |project: &Project| {
         project
             .nodes
             .values()
             .filter(|other| {
                 other.path == node.path
-                    && other.parents == node.parents
                     && other.title == node.title
+                    && other
+                        .parents
+                        .iter()
+                        .map(|id| &project.nodes[id].title)
+                        .eq(parent_titles.clone())
                     && section_text(project, other) == text
             })
             .take(2)
             .count()
             == 1
     };
-    unique_sibling(previous) && unique_sibling(current)
+    unique_match(previous) && unique_match(current)
 }
 
 fn section_text<'a>(project: &'a Project, node: &Node) -> &'a str {

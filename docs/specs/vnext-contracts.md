@@ -158,14 +158,15 @@ Other commands:
 
 `review` requires Git. Choose exactly one comparison.
 
-- `--staged` compares HEAD with the index. Exclude intent-to-add entries. An unborn branch has an empty baseline. An unmerged index fails.
+- `--staged` compares HEAD with the index. Exclude intent-to-add entries. An unborn branch has an empty baseline. Unmerged entries inside the selected project root cause the comparison to fail. Conflicts outside that root have no effect.
 - `--base <revision>` compares the merge base of the revision and HEAD with HEAD. The index has no effect.
 
 The target snapshot supplies the configuration, links, and content. Ignore the working tree.
 A code file changes if its blob ID differs at the same path, including a new path.
 Compare each directly linked section with the same ID in the baseline.
 Compare bytes from the heading through its descendants, excluding annotations attached to the following section.
-If a duplicate heading changes a section's numeric suffix, match identical text that occurs once under the same parent in each snapshot.
+If a duplicate heading renumbers a section or one of its ancestors, compare the sequence of ancestor titles and the section text.
+Use this match only if that combination occurs exactly once in the file in each snapshot.
 Line shifts alone do not count as edits.
 
 JSON contains `candidates`, `diagnostics`, and `complete`. Sort candidates by section ID.

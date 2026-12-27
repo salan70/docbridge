@@ -156,6 +156,32 @@ fn review_rejects_a_staged_symlink_even_if_the_worktree_has_a_regular_file() {
 }
 
 #[test]
+fn renumbered_parents_match_only_unambiguous_children() {
+    let p = repo();
+    let original = format!("# API\n## Limits\n{LINKS}### Quotas\nTen uploads.\n");
+    p.write(DOC, &original);
+    git(&p, &["add", "."]);
+    git(&p, &["commit", "-qm", "nested headings"]);
+    p.write("src/upload.rs", "new\n");
+    for (prefix, expected) in [
+        ("# API\nOther limits.\n", 1),
+        ("# API\n## Limits\n### Quotas\nTen uploads.\n", 0),
+    ] {
+        p.write(DOC, &format!("{prefix}{original}"));
+        git(&p, &["add", "."]);
+        let (out, v) = p.json(&["review", "--staged", "--json"]);
+        assert!(out.status.success(), "{v}");
+        assert_eq!(v["candidates"].as_array().unwrap().len(), expected, "{v}");
+        if expected == 1 {
+            assert_eq!(
+                v["candidates"][0]["id"],
+                "docs/limits.md#api-2/limits/quotas"
+            );
+        }
+    }
+}
+
+#[test]
 fn sibling_insertions_can_renumber_an_unchanged_section() {
     let p = repo();
     p.write("src/upload.rs", "changed");
