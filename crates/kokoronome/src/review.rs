@@ -1,6 +1,6 @@
 use crate::{
     config::{self, Config},
-    output::{Node, QueryDiagnostic},
+    output::{DiagnosticCode, Node, QueryDiagnostic},
     project::{decode_text, managed_kinds, Project},
     snapshot::{blobs, snapshots, ReviewSource, Snapshot},
 };
@@ -72,10 +72,16 @@ fn configuration(root: &Path, snapshot: &Snapshot) -> Result<Config, String> {
 }
 
 fn compare(root: &Path, source: &ReviewSource, content: bool) -> Result<Report, QueryDiagnostic> {
-    let review_error = |message: String| QueryDiagnostic::new("review", "", None, message);
+    let review_error =
+        |message: String| QueryDiagnostic::new(DiagnosticCode::Review, "", None, message);
     let (before, after) = snapshots(root, source).map_err(review_error)?;
     let config = configuration(root, &after).map_err(|message| {
-        QueryDiagnostic::new("configuration", "kokoronome.config.json", None, message)
+        QueryDiagnostic::new(
+            DiagnosticCode::Configuration,
+            "kokoronome.config.json",
+            None,
+            message,
+        )
     })?;
     let (project, previous) = load_projects(root, config, &before, &after).map_err(review_error)?;
     let mut groups = BTreeMap::<&str, BTreeSet<String>>::new();
@@ -167,7 +173,7 @@ fn load_projects(
         let path = String::from_utf8_lossy(raw);
         if current.relevant(&path) {
             current.diagnostics.push(QueryDiagnostic::new(
-                "invalid-path",
+                DiagnosticCode::InvalidPath,
                 &path,
                 None,
                 "non-UTF-8 Git path",
@@ -177,7 +183,7 @@ fn load_projects(
     for path in &after.symlinks {
         if current.relevant(path) {
             current.diagnostics.push(QueryDiagnostic::new(
-                "unsafe-path",
+                DiagnosticCode::UnsafePath,
                 path,
                 None,
                 "symlink in Git snapshot",

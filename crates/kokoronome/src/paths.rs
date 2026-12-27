@@ -1,6 +1,7 @@
 //! Path safety shared by project discovery and lifecycle changes: symlinks and
 //! reparse points are never followed, and every existing component must match
 //! its directory entry exactly.
+use crate::output::DiagnosticCode;
 use std::{
     fs,
     io::ErrorKind,
@@ -100,7 +101,7 @@ pub(crate) fn read_optional(root: &Path, relative: &str) -> Result<Option<Vec<u8
 /// An entry the walk did not inspect, with its diagnostic code.
 pub(crate) struct Skipped {
     pub path: String,
-    pub code: &'static str,
+    pub code: DiagnosticCode,
     pub reason: String,
 }
 
@@ -145,7 +146,7 @@ fn visit(
         Err(reason) => {
             out.skipped.push(Skipped {
                 path: directory.into(),
-                code: "read-directory",
+                code: DiagnosticCode::ReadDirectory,
                 reason,
             });
             return Ok(());
@@ -167,13 +168,17 @@ fn visit(
             continue;
         }
         let (code, reason) = if raw.to_str().is_none() {
-            ("invalid-path", "non-UTF-8 name; not inspected".into())
+            (
+                DiagnosticCode::InvalidPath,
+                "non-UTF-8 name; not inspected".into(),
+            )
         } else {
             match fs::symlink_metadata(entry.path()) {
-                Err(e) => ("read-metadata", format!("unreadable: {e}")),
-                Ok(m) if is_link(&m) => {
-                    ("unsafe-path", "symlink/reparse point; not followed".into())
-                }
+                Err(e) => (DiagnosticCode::ReadMetadata, format!("unreadable: {e}")),
+                Ok(m) if is_link(&m) => (
+                    DiagnosticCode::UnsafePath,
+                    "symlink/reparse point; not followed".into(),
+                ),
                 Ok(m) if m.is_dir() => {
                     visit(root, &rel, out, relevant)?;
                     continue;
