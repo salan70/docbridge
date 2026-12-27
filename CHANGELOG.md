@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `kokoronome review --staged` and `kokoronome review --base <revision>` list
   unchanged Markdown sections linked to code changed in the index or on a branch.
 
+### Fixed
+
+- `links --stdin --help` and `unlinked --stdin --help` print the help at once. They
+  used to wait for standard input first.
+
 ### Security
 
 - Update `serde_json` to 1.0.157, which fixes RUSTSEC-2026-0649,
