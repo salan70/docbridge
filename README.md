@@ -33,7 +33,7 @@ file names, so change your project once. Your `@code` lines stay as they are.
 
 1. Rename `docbridge.config.json` to `kokoronome.config.json`.
 2. Delete `.agents/skills/docbridge/`, and `.claude/skills/docbridge/` if you
-   have it. Do not run `docbridge deinit`, because it also removes your `@code`
+   have it. Keep a copy of any edits you made there. Do not run `docbridge deinit`, because it also removes your `@code`
    lines.
 3. Run `kokoronome init`, with `--claude` if you use `.claude/skills/`. It keeps
    your configuration and installs the renamed Skill.
