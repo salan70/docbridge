@@ -43,6 +43,32 @@ fn project() -> Project {
 }
 
 #[test]
+fn absolute_selectors_allow_hashes_in_the_project_root() {
+    let p = project();
+    p.write("C#/docs/a.md", "# Hello\n");
+    fs::copy(
+        p.join("docbridge.config.json"),
+        p.join("C#/docbridge.config.json"),
+    )
+    .unwrap();
+    let file = p.join("C#/docs/a.md");
+    for suffix in ["", "#hello"] {
+        let selector = format!("{}{suffix}", file.display());
+        let (out, graph) = p.json(&["links", "--root", "C#", &selector, "--json"]);
+        assert!(out.status.success(), "{graph}");
+        assert_eq!(graph["nodes"][0]["id"], "docs/a.md#hello");
+    }
+}
+
+#[test]
+fn absolute_file_selectors_reject_a_trailing_separator() {
+    let p = project();
+    p.write("docs/a.md", "# Hello\n");
+    let selector = format!("{}/", p.join("docs/a.md").display());
+    assert!(!p.run(&["links", &selector]).status.success());
+}
+
+#[test]
 fn absolute_query_paths_match_relative_paths() {
     let p = project();
     p.write("docs/a.md", "# Hello\n");

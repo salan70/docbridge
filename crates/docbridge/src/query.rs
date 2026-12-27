@@ -18,7 +18,7 @@ fn directory(root: &Path, relative: &str) -> bool {
         .is_some_and(|metadata| metadata.is_dir())
 }
 
-fn query_path(root: &Path, input: &str) -> Result<String, String> {
+fn normalize_selector(root: &Path, input: &str) -> Result<String, String> {
     let path = Path::new(input);
     if !path.is_absolute() {
         return Ok(input.to_owned());
@@ -41,14 +41,14 @@ fn query_path(root: &Path, input: &str) -> Result<String, String> {
         path.strip_prefix(base)
             .map_err(|_| format!("selector outside project root: {input}"))?
     };
-    let relative = relative
+    let selector = relative
         .to_str()
-        .ok_or_else(|| format!("invalid selector path: {input:?}"))?
-        .replace(std::path::MAIN_SEPARATOR, "/");
+        .ok_or_else(|| format!("invalid selector path: {input:?}"))?;
+    let (relative, fragment) = selector.split_at(selector.find('#').unwrap_or(selector.len()));
     let relative = if relative.is_empty() {
         ".".to_owned()
     } else {
-        relative
+        relative.replace(std::path::MAIN_SEPARATOR, "/")
     };
     config::validate_path(&relative, relative.contains('*') || relative == ".")?;
     if relative != "." {
@@ -60,8 +60,11 @@ fn query_path(root: &Path, input: &str) -> Result<String, String> {
         if !prefix.is_empty() {
             crate::paths::resolve(root, &prefix)?;
         }
+        if input.ends_with(std::path::is_separator) && !directory(root, &relative) {
+            return Err(format!("invalid selector path: {input:?}"));
+        }
     }
-    Ok(relative)
+    Ok(format!("{relative}{fragment}"))
 }
 
 /// What a selector list resolves to: the node IDs it names, and the managed
@@ -101,20 +104,18 @@ fn resolve_selectors(
         );
         selection.files.extend(project.files.keys().cloned());
     }
-    for selector in selectors.iter().collect::<BTreeSet<_>>() {
-        let (input_path, section) = selector
-            .split_once('#')
-            .map_or((selector.as_str(), None), |(p, s)| (p, Some(s)));
-        let normalized = match query_path(&project.root, input_path) {
+    for input in selectors.iter().collect::<BTreeSet<_>>() {
+        let normalized = match normalize_selector(&project.root, input) {
             Ok(path) => path,
             Err(error) => {
-                diagnostics.push(QueryDiagnostic::new("selector", input_path, None, error));
+                diagnostics.push(QueryDiagnostic::new("selector", input, None, error));
                 continue;
             }
         };
-        let path = normalized.as_str();
-        let normalized_selector = section.map(|fragment| format!("{path}#{fragment}"));
-        let selector = normalized_selector.as_deref().unwrap_or(path);
+        let selector = normalized.as_str();
+        let (path, section) = selector
+            .split_once('#')
+            .map_or((selector, None), |(p, s)| (p, Some(s)));
         if sections_only && section.is_some() {
             diagnostics.push(QueryDiagnostic::new(
                 "selector",
@@ -131,7 +132,7 @@ fn resolve_selectors(
         };
         if let Err(e) = config::validate_path(
             path,
-            path.contains('*') || (path == "." && Path::new(input_path).is_absolute()),
+            path.contains('*') || (path == "." && Path::new(input).is_absolute()),
         ) {
             diagnostics.push(QueryDiagnostic::new("selector", path, None, e));
             continue;
