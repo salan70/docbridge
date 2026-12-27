@@ -947,9 +947,9 @@ fn unique() -> String {
         SERIAL.fetch_add(1, Ordering::Relaxed)
     )
 }
-/// A fresh name that [`is_temp`] recognizes.
-fn temp_name() -> String {
-    format!("{TEMP_PREFIX}{}", unique())
+/// A fresh file in `dir` whose name [`is_temp`] recognizes.
+fn temp_file(dir: &Path) -> PathBuf {
+    dir.join(format!("{TEMP_PREFIX}{}", unique()))
 }
 /// Write or remove one target atomically. New content goes to a temporary
 /// file in the target's directory and is renamed over the target, so the
@@ -968,7 +968,7 @@ fn replace(root: &Path, name: &str, bytes: Option<&[u8]>) -> Result<(), String> 
         .ok()
         .filter(|m| m.is_file())
         .map(|m| m.permissions());
-    let temp = parent.join(temp_name());
+    let temp = temp_file(parent);
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -1115,7 +1115,8 @@ mod tests {
         assert_eq!(result.code, 0, "{}", result.stderr);
     }
     /// Leave `root` as a process killed after `done` steps would. With
-    /// `writing`, it was also writing the next file of a Skill directory.
+    /// `writing`, it was also writing the next file of a Skill directory; this
+    /// imitates the temporary file that [`replace`] leaves then.
     fn interrupt(root: &Path, steps: &[Step], done: usize, writing: bool) {
         apply(root, &steps[..done]).unwrap();
         if let Some(Step::File(Change {
@@ -1127,7 +1128,7 @@ mod tests {
             let parent = root.join(path).parent().unwrap().to_path_buf();
             if SKILL_DIRS.iter().any(|dir| parent == root.join(dir)) {
                 fs::create_dir_all(&parent).unwrap();
-                fs::write(parent.join(temp_name()), &bytes[..bytes.len() / 2]).unwrap();
+                fs::write(temp_file(&parent), &bytes[..bytes.len() / 2]).unwrap();
             }
         }
     }
@@ -1173,8 +1174,10 @@ mod tests {
             }
         }
     }
+    /// An interrupted upgrade is different: the record may already hold the new
+    /// hash, and `deinit` then keeps the old Skill file as an edited one.
     #[test]
-    fn init_interrupted_after_any_step_can_be_removed() {
+    fn fresh_init_interrupted_after_any_step_can_be_removed() {
         let (_temp, finished) = project();
         let count = plan_init(&finished, &ALL).unwrap().1.len();
         install(&finished, &ALL);
@@ -1221,7 +1224,8 @@ mod tests {
     }
     #[test]
     fn only_exact_temporary_file_names_are_recognized() {
-        assert!(is_temp(&temp_name()));
+        let fresh = temp_file(Path::new("dir"));
+        assert!(is_temp(fresh.file_name().unwrap().to_str().unwrap()));
         for name in [
             ".kokoronome-tmp-",
             ".kokoronome-tmp-1-2",
