@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(spawn_agent|mcp__t3-code__delegate_task|mcp__t3_code_direct__delegate_task)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null); if [ -f \"$root/tool/pstack/spawn_guard.py\" ] && python3 -c '' >/dev/null 2>&1; then python3 \"$root/tool/pstack/spawn_guard.py\"; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null); if [ -f \"$root/tool/hooks/command_guard.py\" ] && python3 -c '' >/dev/null 2>&1; then python3 \"$root/tool/hooks/command_guard.py\"; fi"
+          }
+        ]
+      }
+    ]
+  }
+}

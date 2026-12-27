@@ -6,25 +6,31 @@ Setup, pull request conventions, and documentation policy for DocBridge contribu
 
 Use the pinned Nix flake shell (`direnv allow` or `nix develop`). It provides the
 toolchain pinned by `rust-toolchain.toml`, `just`, and every formatter and linter
-in the shared quality gate. Then run:
+in the shared quality gate. `just doctor` confirms that the required tools are
+visible.
 
-```sh
-just setup
-just doctor
-```
+Entering the shell sets `core.hooksPath` to `.githooks` when it is unset, so the
+Git hooks also run in a fresh clone or container. A clone that has its own hooks
+in `.git/hooks` keeps them. Without Nix, run `just setup`; the hooks then use the
+tools on your `PATH`.
 
-`just setup` sets `core.hooksPath` to `.githooks`; the pre-commit hook runs only
-the fast read-only checks, `just format-check` and `just validate`, over the
-working tree, not only the staged snapshot, and never modifies files.
-The hook uses `nix develop` outside the shell or when a required tool is missing.
-It reports failed checks without retrying them.
-`just doctor` confirms that the required tools are visible.
+- `pre-commit` runs only fast read-only checks and never modifies files.
+  `just content-check` looks for credentials and unresolved merge conflicts in
+  the index. `just format-check` and `just validate` run over the working tree,
+  not only the staged snapshot.
+- `commit-msg` checks the subject format in
+  [Git and pull requests](#git-and-pull-requests).
+
+When Nix is installed, both hooks use `nix develop` outside the shell or when a
+required tool is missing.
+They report failed checks without retrying them.
 
 Without Nix, `flake.nix` is the authoritative tool list; install all of its
 packages yourself. The repository does not maintain a second set of unpinned
 setup instructions.
 
-Coding agents read `AGENTS.md`. This repository keeps its canonical skills,
+Coding agents read `AGENTS.md`. `CLAUDE.md` only imports it, because Claude Code
+project threads do not load `AGENTS.md` by themselves. This repository keeps its canonical skills,
 `docbridge` and `git-workflow`, in `.agents/skills/`.
 `.claude/skills` is a symlink to `../.agents/skills`; Windows may check it out as a plain file.
 `init` resolves such in-project ancestor links, so `--claude` writes the same
@@ -34,6 +40,32 @@ After changing the distributable skill embedded in
 `crates/docbridge/src/lifecycle.rs`, regenerate the canonical copy with
 `cargo run -p docbridge -- init --force --yes`. Keep skill bodies tool-neutral.
 `just skill-check` fails when the canonical copy has drifted.
+
+### Cloud sessions
+
+Claude Code cloud sessions and project threads use the same Nix shell. The image
+has Nix but not `just`, so prefix commands with `nix develop -c`. The default
+network access is enough for the shell, crates, and `just audit`.
+
+Give the cloud environment this setup script. It downloads the toolchain and
+crates and turns on the Git hooks; Claude Code caches the result, so later
+sessions skip the download:
+
+```sh
+export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+if [ -f docbridge/flake.nix ]; then
+  (cd docbridge && nix develop -c cargo fetch --locked) || echo "docbridge setup failed" >&2
+fi
+```
+
+- A project thread loads `CLAUDE.md`, which imports `AGENTS.md`, but does not run
+  the hooks in `.claude/settings.json`. The command guard does not protect it, so
+  follow the rules in `AGENTS.md` without that reminder. The Git hooks still run.
+- Print the model overrides with `python3 tool/pstack/pstack.py models show`
+  before the first delegation.
+- The container is temporary. Push the branch before you stop.
+- `gh pr` and `gh issue` do not work through the GitHub proxy; use `gh api`.
+- macOS and Windows behavior is checked by the native CI jobs, not in the session.
 
 ## Issues
 
@@ -61,7 +93,7 @@ Run the full read-only gate before you report a change complete:
 just verify
 ```
 
-It covers formatting checks, lint, the workspace tests, `docbridge validate`
+It covers `just content-check`, formatting checks, lint, the workspace tests, `docbridge validate`
 on this repository, and `just skill-check`, which fails when the checked-in
 skill differs from what `init` emits. `just format` applies deterministic
 formatting.
@@ -72,9 +104,17 @@ Run additional checks when the affected area requires them:
 | ------------------- | ------------------------------------------- |
 | Nix package         | `nix build .#docbridge`, `just flake-check` |
 | Repository coverage | `just unlinked`                             |
+| Agent tooling       | `just agent-check`                          |
+| Dependencies        | `just audit`                                |
 
-CI runs `just verify`, and lints, tests, builds, and smoke-runs the five release
-targets natively; see [Releasing](releasing.md).
+CI runs `just verify` and `just agent-check`, and lints, tests, builds, and
+smoke-runs the five release targets natively; see [Releasing](releasing.md). A
+weekly workflow runs `just audit`, which checks `Cargo.lock` against the RustSec
+advisories.
+
+When run as root on Linux, `just test` uses `setpriv` from `util-linux` to drop
+the capabilities that let test binaries ignore file permissions. Cargo keeps
+its build permissions even if another user owns the checkout.
 
 If a command must be run outside an activated shell, prefix it with
 `nix develop -c`.
@@ -115,6 +155,26 @@ Breaking changes use `!` after the type/scope and a `BREAKING CHANGE:` footer.
 
 Use the PR template.
 
+### Review before merge
+
+A PR that an agent wrote and that changes behavior, a workflow, or an agent rule
+gets one review by an agent that did not write it. Wording and formatting changes
+do not need one. The review covers the whole diff once: the acceptance criteria,
+the changed behavior, regressions in normal use, and data loss. Leave unlikely
+inputs and design improvements outside the change alone unless the request asks
+for an adversarial review.
+
+| Severity | Meaning                                                  | Before merge   |
+| -------- | -------------------------------------------------------- | -------------- |
+| P0       | Data loss, a security breach, or a blocked release       | Fix            |
+| P1       | An unmet acceptance criterion or a regression users see  | Fix            |
+| P2       | A defect that needs rare conditions or has little effect | Fix or note it |
+| nit      | A preference that does not affect behavior               | Optional       |
+
+The author fixes the findings and verifies each fix; do not request a second
+review. Record the result under Verification in the PR. The review does not
+replace the human approval to merge.
+
 A PR with a user-facing change adds its entry under `## [Unreleased]` in
 `CHANGELOG.md`; other PRs leave versions and the CHANGELOG unchanged.
 
@@ -131,13 +191,28 @@ described in [Releasing](releasing.md#releasing-1).
 `tool/pstack/NOTICE` records provenance; `tool/pstack/upstream/` holds the upstream licenses and vendored reference files such as the harness doc and the `comment-sicko` brief.
 Everything in `tool/pstack/` uses only the Python 3 standard library.
 
-- `just pstack-status` verifies the vendored files offline, and `just pstack-test` runs the tooling tests. Neither belongs to `just verify`.
+- `just agent-check` verifies the vendored files offline and runs the tooling tests. It needs `python3`, so it is not part of `just verify`; CI runs both.
 - Never edit a vendored file. `python3 tool/pstack/pstack.py sync` restores every file from the pin and needs network access.
 - The formatters skip the vendored skills. `.oxfmtrc.json` and `.rumdl.toml` list each one, because reformatting breaks the hashes. A new vendored skill needs its own entry, with the approval that `AGENTS.md` requires.
 - To move the pin, run `python3 tool/pstack/pstack.py propose-update --pin <40-character SHA> --output <file>`. It writes a candidate manifest and lists the added, changed, and removed files. Review them, replace `manifest.json`, then run `sync` and `status`.
 - A project overlay lives in `tool/pstack/overlays/` and is registered under `overlays` in the manifest. `sync` appends it after a `<!-- pstack project overlay: ... -->` marker. Change the overlay, never the vendored text.
 - `.agents/rules/pstack.md` holds the rules that override the vendored skills. `.agents/rules/pstack-models.md` maps work to a model level (`high`, `mid`, `low`) and an effort range per provider: pick the level by the difficulty of the work, then an effort inside its range.
-- `.claude/settings.json` runs `tool/pstack/spawn_guard.py` before a Claude Code subagent starts. It blocks a spawn whose model or effort is missing or outside the table. It does nothing when `python3` or the script is missing.
+- Personal model choices stay outside git; see [Overrides](../../.agents/rules/pstack-models.md#overrides).
+
+## Agent hooks
+
+`.claude/settings.json` and `.codex/hooks.json` register the same hooks for Claude Code and Codex.
+Every hook does nothing when `python3` or its script is missing, and a failure inside a hook never blocks the agent.
+Codex asks you to trust the project hooks once, through `/hooks`.
+
+| Hook                          | Effect                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `tool/hooks/command_guard.py` | Blocks shell commands that bypass the Git hooks, force-push, run `git reset --hard`, stage the whole tree, or publish a release |
+| `tool/pstack/spawn_guard.py`  | Advises when a subagent spawn omits its model or effort                                                                         |
+| `pstack.py models show`       | Adds the personal model overrides to a new Claude Code session                                                                  |
+
+The command guard reads the command text only. It catches slips and is not a permission boundary; branch protection and the `release` environment are.
+Add a rule there only when GitHub cannot enforce it on the server, and add its blocked and allowed examples to `tool/hooks/test_command_guard.py`.
 
 ## Documentation
 
@@ -150,6 +225,7 @@ Issues own problems and acceptance criteria; PRs own delivered results and verif
 | `AGENTS.md`                         | Agent rules loaded every session                   |
 | `.agents/skills/git-workflow/`      | Agent git procedure: branch, push, merge, clean up |
 | `.agents/rules/`                    | pstack override rules and model table              |
+| `tool/hooks/`                       | Command guard for agent shell commands             |
 | `README.md`                         | Installation, readiness, and routes to guides      |
 | `crates/docbridge/guides/`          | Canonical offline user tasks                       |
 | `docs/specs/vnext-contracts.md`     | Single developer behavior contract                 |
@@ -168,6 +244,14 @@ Read the linked files and sections directly or request their text with `just lin
 Confirm that both sides agree and update them if needed.
 See the [automation guide](../../crates/docbridge/guides/automation.md) for a Git diff example.
 Historical CHANGELOG links remain unchanged even when their targets have retired.
+
+### Code comments
+
+Write a comment only for what names, types, and tests cannot say: why the code
+takes a surprising path, a constraint from a platform or dependency, or the
+contract of a public item. Do not narrate the code, record its history, or keep
+commented-out code. When a comment explains a surprise in our own code, change
+the code first.
 
 ### Test conventions
 

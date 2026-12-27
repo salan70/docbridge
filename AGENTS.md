@@ -9,6 +9,8 @@ Contributor procedures are owned by [Contributor guide](docs/contributing/README
 ## Environment
 
 - Keep dependencies minimal and pinned through `Cargo.lock`.
+- In a cloud session, read
+  [Cloud sessions](docs/contributing/README.md#cloud-sessions) first.
 - Use the `justfile` recipes. Check for `just` and the tools the recipe needs
   once per shell. If a tool is missing or the shell is stale, use
   `nix develop -c` even when `IN_NIX_SHELL` is set.
@@ -49,8 +51,15 @@ Contributor procedures are owned by [Contributor guide](docs/contributing/README
 - A user's explicit instruction overrides a skill's default behavior, but not
   the approval requirements above.
 - For multi-step work, follow [pstack rules](.agents/rules/pstack.md) and the
-  [model table](.agents/rules/pstack-models.md). These repository rules take
-  precedence over global user rules on conflict.
+  [model table](.agents/rules/pstack-models.md). Design, investigation, and new
+  features also use the light [reframe](.agents/rules/pstack.md#reframe-default).
+  These repository rules take precedence over global user rules on conflict.
+- Have a separate agent [review](docs/contributing/README.md#review-before-merge)
+  a pull request that changes behavior, a workflow, or an agent rule before you call it ready to merge.
+- Start work that decides a public contract, shared types, or module boundaries
+  from the [design default](.agents/rules/pstack.md#design-default).
+- When `tool/hooks/command_guard.py` blocks a command, do not work around it. Fix
+  the cause, or hand the exact command to the user.
 
 ## Communication
 

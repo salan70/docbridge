@@ -89,11 +89,11 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 - Code, prose, and judgment: `claude-opus-5-5-xhigh-fast`.
 - Trivial mechanical edits: `claude-opus-5-5-high-fast`.
-- Diverse review and design panels: one runner each on `claude-fable-5-2-high`, `claude-opus-5-5-high-fast`, and `gemini-4-carbon-high`.
+- Diverse review and design panels: one runner each on `claude-fable-5-2-high`, `claude-opus-5-5-high-fast`, and `gemini-4-neon-xhigh`.
 
 **Fable 5.2 is an exception.** It runs outside a panel only when the user named it for this task or two Opus 5.5 xhigh runs of the same brief failed its check. Say which. Difficulty alone never qualifies.
 
-**Match the model to the job.** Start from the role's line or default, keep its family, and set the level the job needs. The `/setup-pstack` budget sets each role's starting level. Panel seats keep their listed level. Raise any other role one step, up to xhigh, for the hardest or subtlest work, lower it one step for judgment, and two or more steps for routine work. No role runs above xhigh. Opus 5.5 always runs its `-fast` slug. Verification always runs on the `swarm workers` model, `claude-opus-5-5-high-fast` by default. A Gemini seat never runs above `gemini-4-carbon-high`, its top slug. If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`. Say so.
+**Match the model to the job.** Start from the role's line or default, keep its family, and set the level the job needs. The `/setup-pstack` budget sets each role's starting level. Panel seats keep their listed level. Raise any other role one step, up to xhigh, for the hardest or subtlest work, lower it one step for judgment, and two or more steps for routine work. No role runs above xhigh. Opus 5.5 always runs its `-fast` slug. Verification always runs on the `swarm workers` model, `claude-opus-5-5-high-fast` by default. A Gemini seat runs at `gemini-4-neon-xhigh` unless its line names another level. If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`. Say so.
 
 You own every subagent's work. Review the diff and write your own summary. A second opinion is the same prompt on another vendor's model.
 
@@ -117,19 +117,12 @@ Edit `tool/pstack/overlays/poteto-mode.md`, not this section. Read `.agents/rule
 ### Harness
 
 - Bundled skills live at `.agents/skills/<name>/SKILL.md`. Most set `disable-model-invocation`, so read them directly instead of calling the `Skill` tool.
-- Only a curated subset of pstack is installed. A step that names a skill missing from `.agents/skills/` (`arena`, `interrogate`, `swarm`, `show-me-your-work`, `figure-it-out`, and the rest) is skipped with one line, never fetched. `deslop` is vendored from cursor-team-kit and lives at `.agents/skills/deslop/`; read it directly.
-- Spawn `general-purpose` for every subagent, in place of `poteto-agent` and `comment-sicko` (its brief is vendored at `tool/pstack/upstream/agents/comment-sicko.md`). Ignore the model defaults in **Subagents**. Use `.agents/rules/pstack-models.md`. An explicit model choice from the user in the session wins.
-
-### Devin free-model rate limit
-
-- SWE-2 free models are rate-limited on concurrent sessions. The cap and the retry procedure live in `.agents/rules/pstack.md` (Autonomy and cost).
-- The preferred baseline for Devin is `swe-2-max`, but acpRegistry does not advertise it, so `delegate_task` uses `swe-2-high`. Whether `swe-2-flash` variants or `adaptive` fall under the same limit is unverified.
-- When the work does not require Devin and you will not wait for the reset, run the same level on the thread's provider instead of `delegate_task` to Devin, as the `implement` notes in `pstack-models.md` describe.
-  When the work requires Devin, wait for the reset or report the block in one line and stop.
-  No model table change is needed.
+- Only a curated subset of pstack is installed. A step that names a skill missing from `.agents/skills/` (`swarm`, `show-me-your-work`, `figure-it-out`, and the rest) is skipped with one line, never fetched. `deslop` is vendored from cursor-team-kit and lives at `.agents/skills/deslop/`; read it directly.
+- Spawn `general-purpose` for every subagent, in place of `poteto-agent` and `comment-sicko` (its brief is vendored at `tool/pstack/upstream/agents/comment-sicko.md`). Ignore the model defaults in **Subagents**. Use `.agents/rules/pstack-models.md` and its overrides. An explicit model choice from the user in the session wins.
 
 ### Playbooks
 
+- Design work, as "Design default" in `.agents/rules/pstack.md` defines it, runs **architect** first even when the user does not ask. When the shapes split into two or more, run **arena** or **interrogate**. **architect** does not run for every change that crosses a function boundary.
 - **Feature**, **Bug fix**, **Refactoring.** Follow the test conventions in `docs/contributing/README.md`, and finish with `just verify`. Delegation is optional for a small change. Read "rebase into small, ordered commits" as commits ordered by verifiable unit, without rewriting pushed history.
 - **Opening a PR.** Use the PR template and the conventions in `docs/contributing/README.md#git-and-pull-requests`. The template replaces `## Why` and the other upstream sections.
 - **Babysit.** Ends at merge-ready. **Shipping** and **Autopilot-full** never run, because merging needs explicit human approval.

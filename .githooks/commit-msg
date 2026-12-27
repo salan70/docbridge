@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+exec "$BASH" tool/run-hook.sh commit-message "$1"

@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The offline repository gate, `just verify`, on Linux x64; see
+  # The offline repository gate, `just verify`, and the agent tooling on Linux x64; see
   # docs/contributing/README.md#verification.
   quality:
     name: quality
@@ -29,6 +29,9 @@ jobs:
 
       - name: just verify
         run: nix develop -c just verify
+
+      - name: just agent-check
+        run: nix develop -c just agent-check
 
   # Clippy, the workspace tests, a release build, and a smoke run on each of the
   # five release targets.

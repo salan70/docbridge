@@ -11,6 +11,7 @@ Commands:
   status          Check installed files against the pinned SHA-256 values.
   sync            Fetch pinned files that are missing or modified, then remove stale ones.
   propose-update  Write a candidate manifest for another upstream commit.
+  models          Show or set the personal model overrides that live outside git.
 """
 import argparse
 import hashlib
@@ -24,6 +25,8 @@ import sys
 import tempfile
 import urllib.request
 from urllib.error import URLError
+
+import local_models
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
@@ -222,13 +225,29 @@ def main():
     update = commands.add_parser('propose-update', help='Write a candidate manifest for another commit')
     update.add_argument('--pin', required=True)
     update.add_argument('--output', required=True, type=Path)
+    models = commands.add_parser('models', help='Show or set the personal model overrides outside git')
+    actions = models.add_subparsers(dest='action', required=True)
+    actions.add_parser('show', help='Print the existing overrides, or nothing')
+    setter = actions.add_parser('set', help='Write one "<name>: <value>" line')
+    setter.add_argument('--global', action='store_true', dest='machine_wide',
+                        help='Write the machine-wide file instead of the one for this repository')
+    setter.add_argument('name')
+    setter.add_argument('value', nargs='+')
     args = parser.parse_args()
     try:
+        if args.command == 'models':
+            machine, repository = local_models.machine_file(), local_models.repository_file(REPO)
+            if args.action == 'show':
+                print(local_models.show(machine, repository), end='')
+            else:
+                target = machine if args.machine_wide else repository
+                print(json.dumps(local_models.set_value(target, args.name, ' '.join(args.value)), indent=2))
+            return 0
         if args.command == 'propose-update':
             print(json.dumps(propose_update(args.pin, args.output), indent=2))
             return 0
         result = sync() if args.command == 'sync' else status()
-    except (ValueError, OSError, URLError) as error:
+    except (ValueError, OSError, URLError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
     return int(not result['valid'])
