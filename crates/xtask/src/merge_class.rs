@@ -39,6 +39,7 @@ const OWNER: [(&str, &[&str]); 5] = [
             "crates/kokoronome/src/cli_lifecycle.rs",
             "crates/kokoronome/src/config.rs",
             "crates/kokoronome/src/lifecycle.rs",
+            "crates/kokoronome/src/main.rs",
             "crates/kokoronome/src/markdown.rs",
             "crates/kokoronome/src/paths.rs",
         ],
@@ -54,24 +55,30 @@ const OWNER: [(&str, &[&str]); 5] = [
     ),
 ];
 
-/// Every other path that an agent may change. A path in neither list needs the owner.
-const AGENT: [&str; 7] = [
-    "CHANGELOG.md",
-    "README.md",
-    "crates/kokoronome/guides/",
-    "crates/kokoronome/src/",
-    "crates/kokoronome/tests/",
-    "docs/contributing/architecture.md",
-    "docs/specs/",
+/// Every other path that an agent may change, as a prefix and a suffix. A path
+/// in neither list needs the owner, such as a tool configuration in a source directory.
+const AGENT: [(&str, &str); 7] = [
+    ("CHANGELOG", ".md"),
+    ("README", ".md"),
+    ("crates/kokoronome/guides/", ".md"),
+    ("crates/kokoronome/src/", ".rs"),
+    ("crates/kokoronome/tests/", ".rs"),
+    ("docs/contributing/architecture", ".md"),
+    ("docs/specs/", ".md"),
 ];
 
-const SUPPRESSIONS: [&str; 6] = [
+const SUPPRESSIONS: [&str; 11] = [
     "#[allow(",
     "#![allow(",
     "#[expect(",
     "#![expect(",
     "#[ignore",
     "cfg_attr(",
+    "rustfmt::skip",
+    "rumdl-disable",
+    "markdownlint-disable",
+    "oxfmt-ignore",
+    "prettier-ignore",
 ];
 
 /// Returns `agent`, or `owner` followed by one reason per line.
@@ -131,6 +138,7 @@ pub fn classify(
         &head,
         "--",
         "*.rs",
+        "*.md",
     ])?;
     let mut tests = 0;
     for line in patch.lines() {
@@ -172,9 +180,18 @@ fn path_reason(path: &str) -> Option<&'static str> {
     if let Some((reason, _)) = OWNER.iter().find(|(_, rules)| rules.iter().any(covers)) {
         return Some(reason);
     }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    if ["AGENTS.md", "CLAUDE.md"].contains(&name) {
+        return Some("defines a check or an agent rule");
+    }
+    let known = AGENT.iter().any(|(prefix, suffix)| {
+        let middle = path
+            .strip_prefix(prefix)
+            .and_then(|p| p.strip_suffix(suffix));
+        middle.is_some_and(|middle| prefix.ends_with('/') || middle.is_empty())
+    });
     // Git output that is not UTF-8 arrives with replacement characters.
-    let known = AGENT.iter().any(covers) && !path.contains('\u{fffd}');
-    (!known).then_some("has no merge rule")
+    (!known || path.contains('\u{fffd}')).then_some("has no merge rule")
 }
 
 #[cfg(test)]
@@ -255,6 +272,11 @@ mod tests {
             "Cargo.toml",
             "SECURITY_MODEL.md",
             "crates/kokoronome/build.rs",
+            "crates/kokoronome/src/CLAUDE.md",
+            "crates/kokoronome/src/main.rs",
+            "crates/kokoronome/src/rustfmt.toml",
+            "docs/specs/.oxfmtrc.json",
+            "docs/specs/AGENTS.md",
             "crates/kokoronome/src/lifecycle.rs",
             "crates/kokoronome/src/markdown.rs",
             "crates/xtask/src/merge_class.rs",
@@ -295,6 +317,21 @@ mod tests {
                 "adds a suppression",
             ),
             (QUERY, "fn a() {}\n", "removes a lint"),
+            (
+                QUERY,
+                "#![deny(warnings)]\n#[rustfmt::skip]\nfn a() {}\n",
+                "adds a suppression",
+            ),
+            (
+                "README.md",
+                "<!-- rumdl-disable -->\n",
+                "adds a suppression",
+            ),
+            (
+                "README.md",
+                "<!-- prettier-ignore -->\n",
+                "adds a suppression",
+            ),
         ] {
             let class = class_of(name, content);
             assert!(

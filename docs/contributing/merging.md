@@ -25,18 +25,18 @@ If `main` moved, merge it into the branch and check the conditions again.
 - checks, lints, agent rules, and the merge rules
 - code that decides which user files `init` and `deinit` change
 - dependencies, versions, the release process, the security model, and the license
-- a breaking change, a removed test, or a new lint suppression
+- a breaking change, fewer tests than before, or a new lint or formatter suppression
 - any path that the command does not know
 
 The command judges only what Git records. The reviewer also asks for the owner when a change does one of these without saying so:
 
 - removes or changes the meaning of an option, exit code, diagnostic code, or JSON field
-- weakens what a test checks
+- removes, disables, or weakens a test, even if it adds another
 
 A reviewer can raise `agent` to `owner`, but never the reverse.
 
 ## Limits
 
 An agent that uses the owner's account looks like the owner to GitHub, so nothing on the server enforces these rules.
-`just merge-class` runs the version of the command on `main`, so a pull request cannot change its own class.
+`just merge-class` runs the command's code from `main`, so a change to that code does not judge itself. The recipe comes from your checkout, but a change to `justfile` needs the owner anyway.
 Publishing a release always needs the [release approval](releasing.md#release-a-version).
