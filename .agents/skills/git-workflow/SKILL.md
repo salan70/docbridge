@@ -20,9 +20,7 @@ description: DocBridge git workflow — branching, PR-based integration, merge c
    works even while another worktree holds `main`.
 2. Before committing, review linked counterparts as
    [Documentation](../../../docs/contributing/README.md#documentation) requires.
-   The dev shell turns on the Git hooks; without Nix, run `just setup`. They are
-   described in
-   [Development environment](../../../docs/contributing/README.md#development-environment).
+   The dev shell turns on the Git hooks; without Nix, run `just setup`.
 3. Push with `git push -u origin <branch>` and open the PR.
 4. After merge, run `git fetch --prune origin` and confirm that
    `git merge-base --is-ancestor <branch> origin/main` succeeds. Then leave the
