@@ -86,5 +86,7 @@ paths by unchanged section using the [review rules](../specs/contracts.md#review
 
 ## Repository automation
 
-`xtask` owns `release`. Both crates inherit the root `Cargo.toml`
+`xtask` owns `release`, the `skill-check` comparison, the `commit-msg` hook's
+subject check, and `content-check`, which rejects credentials and conflict markers
+in the Git index. Both crates inherit the root `Cargo.toml`
 `[workspace.package]` version, the only version `release` sets.

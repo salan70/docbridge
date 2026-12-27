@@ -1,5 +1,5 @@
 {
-  "pin": "2f87c854fe3e2fcda44ca86b46ede35aad3c46b7",
+  "pin": "f99500fad55ea7f3fd1e54fc392364c0762321bc",
   "install": {
     "pstack/LICENSE": "tool/pstack/upstream/LICENSE",
     "pstack/docs/harness/claude-code.md": "tool/pstack/upstream/docs/harness/claude-code.md",
@@ -21,33 +21,42 @@
     "pstack/skills/unslop/": ".agents/skills/unslop/",
     "pstack/skills/why/": ".agents/skills/why/",
     "cursor-team-kit/LICENSE": "tool/pstack/upstream/cursor-team-kit/LICENSE",
-    "cursor-team-kit/skills/deslop/": ".agents/skills/deslop/"
+    "cursor-team-kit/skills/deslop/": ".agents/skills/deslop/",
+    "pstack/skills/arena/": ".agents/skills/arena/",
+    "pstack/skills/interrogate/": ".agents/skills/interrogate/",
+    "pstack/skills/reframe/": ".agents/skills/reframe/",
+    "pstack/skills/tdd/": ".agents/skills/tdd/"
   },
   "exclude": ["pstack/skills/poteto-mode/scripts/"],
   "overlays": {
+    "pstack/skills/arena/SKILL.md": "tool/pstack/overlays/arena.md",
+    "pstack/skills/interrogate/SKILL.md": "tool/pstack/overlays/interrogate.md",
     "pstack/skills/no-comments/SKILL.md": "tool/pstack/overlays/no-comments.md",
-    "pstack/skills/poteto-mode/SKILL.md": "tool/pstack/overlays/poteto-mode.md"
+    "pstack/skills/poteto-mode/SKILL.md": "tool/pstack/overlays/poteto-mode.md",
+    "pstack/skills/reframe/SKILL.md": "tool/pstack/overlays/reframe.md"
   },
   "files": {
     "cursor-team-kit/LICENSE": "702f5f331b56aff0e33d8c7826df5202559f894145eb70355c6477b55b5bb8a0",
     "cursor-team-kit/skills/deslop/SKILL.md": "2f7b7def74af7ed11f5b44b4d32f0f91fca8c5d1f92bf2171e8d12fd33a0f810",
     "pstack/LICENSE": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
     "pstack/agents/comment-sicko.md": "0fb37221ab2a9159714d38f1528898e82b9758b5750f244bbe2e575bb593a1de",
-    "pstack/docs/harness/claude-code.md": "5f859ef4fa39664b1ccdff521bcb15854f8805394191da509e68ce625b97cba6",
+    "pstack/docs/harness/claude-code.md": "289a9127a3597d7b3fbbe10c40aea4aea3f15cd5361a75be43806a07b96f634f",
     "pstack/skills/architect/SKILL.md": "aea83d7aa109eb73402182701b14c289844663ad9c8f959fedbef2df66787ce0",
+    "pstack/skills/arena/SKILL.md": "24366948a9546dcb7dfc15a5cf7a4571edd917a8c1efef060b458a0fad608053",
     "pstack/skills/benchmark-checklist/SKILL.md": "5efd79495e3eebf3b53814861330fe812458212958f8f009492e866c329161f6",
     "pstack/skills/blast-radius/SKILL.md": "4248d03e22365207d2e5f90c9542720f80a88a6b42fd542ef88dde3cf9f9223f",
     "pstack/skills/correct/SKILL.md": "e347045d00c967a0b831ef883cc6ac79d21329aa10b5968637df95de7febf0ba",
     "pstack/skills/how/SKILL.md": "23d5cc79a449b9838242e7af5563aa8a4f0417bab136bbcc054b4bebc7284680",
+    "pstack/skills/interrogate/SKILL.md": "3f3c2e9b8cf6b180dba9f32a4aff85e5691b09805232468e37a0ba45437a9984",
     "pstack/skills/no-comments/SKILL.md": "054a46f2662c725add02d9e0440d8dcb4351f3bd0afcf797acc22a501b527b54",
-    "pstack/skills/poteto-mode/SKILL.md": "67fd2c54fd25ebfae1e46db62c4b2e54f806a7ea9dfb6c83922de37e9b9635ea",
+    "pstack/skills/poteto-mode/SKILL.md": "7aa026dc1fad7db0ea1ff39171e6b768ee99d03a7f46d0b9cd38973511251d81",
     "pstack/skills/poteto-mode/playbooks/authoring-a-skill.md": "f6a13a445c360b48d6cd72780ac01955f45b82826476efe0e67c7559329407aa",
     "pstack/skills/poteto-mode/playbooks/autonomous-run.md": "613c7b3079779ecfa27e1fb41a082711b5a1207e720b87f75c3aaa9b25aac480",
     "pstack/skills/poteto-mode/playbooks/autopilot-full.md": "2a8856b7e11590f6faba87c11520e0a20f46c78dbfdaac5eceab48ea308bf787",
     "pstack/skills/poteto-mode/playbooks/autopilot-stack.md": "3dc6961df12a74a917571c21de482b42939b728cb4879d1852c51fd9fbabd152",
     "pstack/skills/poteto-mode/playbooks/babysit.md": "06fed1fa997c8899d7365fb0f21c0177084fcb8d0561841d2eca753660f63a85",
     "pstack/skills/poteto-mode/playbooks/bug-fix.md": "eef68686ea0128d36979c39ce88f5cd5c248eb4e58f1ca3229692b9902961170",
-    "pstack/skills/poteto-mode/playbooks/eval.md": "369bfda8bf305fb57bf4cabada7862c41dc21f1dc0ad7993cfcd29d0a4d99a68",
+    "pstack/skills/poteto-mode/playbooks/eval.md": "196940939bf05151705705e333ef73e12beabe8c362f4a4593aa69fe6705cb9f",
     "pstack/skills/poteto-mode/playbooks/feature.md": "beb7b527049eab12052deac8a32e6ee7f6cf26e7ebffb3c3f5d6cead1ec7df7e",
     "pstack/skills/poteto-mode/playbooks/hillclimb.md": "a1d71e026d648991646533539939641f33508d5a02340f5041482ddd58116216",
     "pstack/skills/poteto-mode/playbooks/investigation.md": "1009fdb6596a9c06cb93e224ec86bfb60226f2c603474c968a4f2c2983e96a69",
@@ -71,6 +80,8 @@
     "pstack/skills/principle-guard-the-context-window/SKILL.md": "af0b9dd70b43628ce4a59a4d332e9d9ad055084e460f430e7a757495c627e81a",
     "pstack/skills/principle-model-the-domain/SKILL.md": "97c6214dc6a18b93177dda6429185a8640878b36ddee6ec9400c23a0eb9be2d8",
     "pstack/skills/principle-subtract-before-you-add/SKILL.md": "8c93bb9d1a7f38e2ef37655d93f0e790fa59903105af3d500cc8a663ebe45f3f",
+    "pstack/skills/reframe/SKILL.md": "1e2e8a11da838c9169dae6fb71257041cf4e91d58862d1629354648b9bd458f3",
+    "pstack/skills/tdd/SKILL.md": "eeb868e2dfebee528d730a67d7b17498fac4bb85dec2e38bc5c5176aca4d5d2f",
     "pstack/skills/technical-writing/SKILL.md": "0a620885599cdde5a0a31fa39878144c10f61c894b56bf4a9ff779496e718b14",
     "pstack/skills/unslop/SKILL.md": "2b823fd069e031c1420180be8e0d4f5e2fd25bf2c428049e5c835c59a489b5e0",
     "pstack/skills/why/SKILL.md": "6b65b3180f1f1bd3b696d7933daf900747410c82931d220a3f57a98addb1c0fd"

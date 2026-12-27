@@ -14,7 +14,10 @@ run_hook() {
 }
 
 output="$(run_hook)"
+[[ "$output" == *"nix develop -c just content-check"* ]]
 [[ "$output" == *"nix develop -c just format-check validate" ]]
+output="$(IN_NIX_SHELL=impure PATH="$bin" "$BASH" .githooks/commit-msg "test message")"
+[[ "$output" == "nix develop -c just commit-message test message" ]]
 
 printf '%s\n' '#!/bin/sh' 'exit 42' > "$bin/just"
 chmod +x "$bin/just"
@@ -25,3 +28,10 @@ run_hook || status=$?
 mv "$bin/rustfmt" "$bin/hidden"
 output="$(run_hook)"
 [[ "$output" == *"nix develop -c just format-check validate" ]]
+
+# Without Nix, both hooks run the tools on PATH even outside the shell.
+mv "$bin/hidden" "$bin/rustfmt"
+rm "$bin/nix"
+printf '%s\n' '#!/bin/sh' 'echo "plain just $*"' > "$bin/just"
+output="$(IN_NIX_SHELL='' PATH="$bin" "$BASH" .githooks/pre-commit)"
+[[ "$output" == *"plain just format-check validate" ]]
