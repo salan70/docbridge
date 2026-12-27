@@ -19,11 +19,17 @@ pub(crate) fn is_link(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
+/// Whether `path` lies below `dir`.
+pub(crate) fn under(path: &str, dir: &str) -> bool {
+    path.strip_prefix(dir)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Resolve `relative` under the canonical `root`. Existing components must not
 /// be links and must be spelled exactly as their directory entries, even on
 /// case-folding file systems; trailing components may be missing.
 pub(crate) fn resolve(root: &Path, relative: &str) -> Result<PathBuf, String> {
-    crate::config::validate_path(relative, false)?;
+    crate::config::validate_path(relative)?;
     let root_metadata =
         fs::symlink_metadata(root).map_err(|e| format!("{}: {e}", root.display()))?;
     if is_link(&root_metadata) || !root_metadata.is_dir() {
