@@ -32,9 +32,8 @@
         );
     in
     {
-      # The CLI, built from Rust source. Only the Cargo workspace, and the CLI
-      # public contract used by CLI tests, are copied into the
-      # build so unrelated repository changes do not rebuild it.
+      # The CLI, built from Rust source. Only the Cargo workspace is copied into
+      # the build so unrelated repository changes do not rebuild it.
       packages = forAllSystems (pkgs: rec {
         docbridge = pkgs.rustPlatform.buildRustPackage {
           pname = "docbridge";
@@ -45,10 +44,11 @@
               ./Cargo.toml
               ./Cargo.lock
               ./crates
-              ./docs/specs/vnext-contracts.md
             ];
           };
           cargoLock.lockFile = ./Cargo.lock;
+          # The `review` tests run Git.
+          nativeCheckInputs = [ pkgs.git ];
           cargoBuildFlags = [
             "--package"
             "docbridge"

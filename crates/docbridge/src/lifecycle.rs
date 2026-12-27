@@ -476,7 +476,7 @@ pub fn init(root: &Path, options: &InitOptions) -> Outcome {
             let present =
                 paths::exists(&root, dir)? && !holds_no_user_data(&paths::resolve(&root, dir)?)?;
             if present && record.is_none() {
-                return Err(format!("unmanaged skill conflict: {dir}; use docbridge docs show migration for manual retirement"));
+                return Err(format!("unmanaged skill conflict: {dir}; DocBridge did not install it, so move or delete it, then run docbridge init again"));
             }
             let skill = format!("{dir}/SKILL.md");
             let existing = paths::read_optional(&root, &skill)?;

@@ -801,7 +801,8 @@ fn temporary_file_lookalikes_remain_user_content() {
     );
     assert_eq!(again.code, 1, "{}", again.stdout);
     assert!(
-        again.stderr.contains("unmanaged skill conflict"),
+        again.stderr.contains("unmanaged skill conflict")
+            && again.stderr.contains("move or delete"),
         "{}",
         again.stderr
     );

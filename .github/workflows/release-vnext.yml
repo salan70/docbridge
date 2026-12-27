@@ -1,7 +1,7 @@
 name: Release vNext
 
 # Manual release of the DocBridge CLI. What it checks and publishes, and how to
-# recover from a failure: docs/contributing/releasing.md#vnext-release-manual.
+# recover from a failure: docs/contributing/releasing.md.
 
 on:
   workflow_dispatch:
