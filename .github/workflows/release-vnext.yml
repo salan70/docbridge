@@ -1,6 +1,6 @@
 name: Release vNext
 
-# Manual release of the DocBridge CLI. What it checks and publishes, and how to
+# Manual release of the Kokoronome CLI. What it checks and publishes, and how to
 # recover from a failure: docs/contributing/releasing.md.
 
 on:
@@ -43,13 +43,13 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          crate="$(cargo metadata --no-deps --locked --format-version 1 | jq -r '.packages[] | select(.name == "docbridge") | .version')"
+          crate="$(cargo metadata --no-deps --locked --format-version 1 | jq -r '.packages[] | select(.name == "kokoronome") | .version')"
           if ! [[ "$INPUT_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::version must be X.Y.Z without a leading v, prerelease, or build metadata"
             exit 1
           fi
           if [ "$INPUT_VERSION" != "$crate" ]; then
-            echo "::error::the docbridge package has version $crate, not $INPUT_VERSION"
+            echo "::error::the kokoronome package has version $crate, not $INPUT_VERSION"
             exit 1
           fi
           echo "version=${INPUT_VERSION}" >> "$GITHUB_OUTPUT"
@@ -76,11 +76,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.prepare.outputs.version }}
       EXECUTABLES: >-
-        docbridge-aarch64-apple-darwin
-        docbridge-aarch64-unknown-linux-musl
-        docbridge-x86_64-apple-darwin
-        docbridge-x86_64-pc-windows-msvc.exe
-        docbridge-x86_64-unknown-linux-musl
+        kokoronome-aarch64-apple-darwin
+        kokoronome-aarch64-unknown-linux-musl
+        kokoronome-x86_64-apple-darwin
+        kokoronome-x86_64-pc-windows-msvc.exe
+        kokoronome-x86_64-unknown-linux-musl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The tag must be absent or a lightweight tag at exactly this commit; a
@@ -107,7 +107,7 @@ jobs:
       - name: Download the release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: docbridge-*
+          pattern: kokoronome-*
           path: .tmp/release-assets
           merge-multiple: true
       - name: Write SHA256SUMS
@@ -124,13 +124,13 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: .tmp/release-assets/docbridge-*
+          subject-path: .tmp/release-assets/kokoronome-*
       - name: Create the draft release with every asset
         id: draft
         run: |
           gh release create "v${VERSION}" --repo "$GITHUB_REPOSITORY" --draft \
             --target "$GITHUB_SHA" --title "v${VERSION}" \
-            --notes "DocBridge v${VERSION}. Verify downloads with gh attestation verify and SHA256SUMS: https://github.com/${GITHUB_REPOSITORY}/blob/v${VERSION}/README.md#install" \
+            --notes "Kokoronome v${VERSION}. Verify downloads with gh attestation verify and SHA256SUMS: https://github.com/${GITHUB_REPOSITORY}/blob/v${VERSION}/README.md#install" \
             .tmp/release-assets/*
           id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
             --jq ".[] | select(.draft and .tag_name == \"v${VERSION}\") | .id")"

@@ -113,7 +113,7 @@ fn roll_changelog(changelog: &str, new: &str, date: &str) -> Result<String, Stri
     if body.is_empty() {
         return Err("'## [Unreleased]' has no entries. Document user-facing changes before running `just release`.".into());
     }
-    let refs=format!("[Unreleased]: https://github.com/salan70/docbridge/compare/v{new}...HEAD\n[{new}]: https://github.com/salan70/docbridge/releases/tag/v{new}\n");
+    let refs=format!("[Unreleased]: https://github.com/salan70/kokoronome/compare/v{new}...HEAD\n[{new}]: https://github.com/salan70/kokoronome/releases/tag/v{new}\n");
     let mut out = String::new();
     let mut state = 0;
     let mut inserted = false;

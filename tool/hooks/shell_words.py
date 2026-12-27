@@ -5,7 +5,7 @@
 bodies is data, not a command. Variables, command substitution inside quotes, and scripts are not
 followed: this catches slips and is not a permission boundary.
 
-Origin: written by the repository owner for another project and adapted for DocBridge.
+Origin: written by the repository owner for another project and adapted for Kokoronome.
 It is covered by this repository's LICENSE.
 """
 import os

@@ -1,4 +1,4 @@
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Read `.agents/rules/pstack.md` first; it overrides this skill.
 

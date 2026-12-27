@@ -1,6 +1,6 @@
 """Install a pinned subset of Cursor's pstack skills into this repository and verify it.
 
-Origin: written by the repository owner for another project and adapted for DocBridge.
+Origin: written by the repository owner for another project and adapted for Kokoronome.
 It is covered by this repository's LICENSE. See NOTICE for the vendored upstream content.
 
 `manifest.json` maps upstream paths to install targets (`install`), names the upstream

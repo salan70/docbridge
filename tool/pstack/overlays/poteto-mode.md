@@ -1,4 +1,4 @@
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Edit `tool/pstack/overlays/poteto-mode.md`, not this section. Read `.agents/rules/pstack.md` first. Its rules (paths, models, Git, autonomy, cost) apply to this skill and every playbook. Where this section conflicts with the text above, this section wins.
 

@@ -31,7 +31,7 @@ Skip arena Phases C, D, and E. Adversaries find different failures, so the verdi
 - **Dropped**: for each adversary, the count of dropped findings and why.
 
 <!-- pstack project overlay: tool/pstack/overlays/interrogate.md -->
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Read `.agents/rules/pstack.md` first; it overrides this skill.
 

@@ -48,7 +48,7 @@ Verify the synthesized artifact like any other output, per the **prove-it-works*
 One synthesized artifact, with a short synthesis note alongside naming the base and why, the cross-judge's verdict or that Phase C skipped the judge, each graft with its source candidate, what was rejected and why, any convergence or dropouts, and the verification result.
 
 <!-- pstack project overlay: tool/pstack/overlays/arena.md -->
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Read `.agents/rules/pstack.md` first; it overrides this skill.
 

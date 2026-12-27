@@ -7,7 +7,7 @@ cd "$repo_root"
 echo "Running pre-commit guard: just content-check"
 "$BASH" tool/run-hook.sh content-check
 
-# The other fast checks: formatting and `docbridge validate` on this
+# The other fast checks: formatting and `kokoronome validate` on this
 # repository. CI runs the full `just verify`. Semantic review of linked
 # counterparts belongs to the pull request; see
 # docs/contributing/README.md#documentation.

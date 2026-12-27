@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docbridge", "crates/xtask"]
+members = ["crates/kokoronome", "crates/xtask"]
 
 [workspace.package]
 version = "0.18.0"
