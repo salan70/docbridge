@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `links --stdin --help` and `unlinked --stdin --help` print the help at once. They
+  used to wait for standard input first.
+
 ## [0.19.0] - 2026-12-27
 
 ### Changed
