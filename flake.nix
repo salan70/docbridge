@@ -85,12 +85,20 @@
             pkgs.shellcheck
           ];
           # Turn on the checked-in Git hooks in a fresh clone or container. An
-          # existing `core.hooksPath` is the contributor's choice and stays.
+          # existing `core.hooksPath` or personal hook is the contributor's
+          # choice and stays.
           shellHook = ''
-            if [ -f .githooks/pre-commit ] && [ -f crates/docbridge/Cargo.toml ] &&
+            docbridge_root="$(git rev-parse --show-toplevel 2>/dev/null)"
+            if [ -f "$docbridge_root/.githooks/pre-commit" ] &&
+              [ -f "$docbridge_root/crates/docbridge/Cargo.toml" ] &&
               [ -z "$(git config core.hooksPath 2>/dev/null)" ]; then
-              git config core.hooksPath .githooks || true
+              if [ -n "$(find "$(git rev-parse --git-common-dir)/hooks" -type f ! -name '*.sample' 2>/dev/null)" ]; then
+                echo "Personal Git hooks found; run 'just setup' to use .githooks instead." >&2
+              else
+                git config core.hooksPath .githooks || true
+              fi
             fi
+            unset docbridge_root
           '';
         };
       });

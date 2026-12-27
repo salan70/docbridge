@@ -26,10 +26,12 @@ HOOKS_PATH = 'core.hookspath'
 HOOKS = 'It bypasses the Git hooks. Fix what the hook reports, then run the plain command again.'
 FORCE = 'It rewrites pushed history. Bring in `main` with a merge and push normally.'
 RESET = 'It discards uncommitted work. Use `git restore <path>` or `git switch` instead.'
-STAGE_ALL = 'It stages files you did not review. Name the paths, or use `git add -u` for tracked files.'
+STAGE_ALL = ('It stages files you did not review. Name the paths (`git add -A <directory>` works), '
+             'or use `git add -u` for tracked files.')
 RELEASE = 'Only a maintainer publishes a release (docs/contributing/releasing.md).'
 SOURCE = ('Blocked by tool/hooks/command_guard.py. If the user explicitly wants this exact command, '
-          'give it to them to run in their own terminal.')
+          'give it to them to run in their own terminal. If the match is only text in a message or body, '
+          'pass that text from a file, as with `git commit -F` or `gh ... --body-file`.')
 
 GIT_VALUE_FLAGS = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'}
 WHOLE_TREE = {'.', './', ':/', ':', '*'}
@@ -43,6 +45,7 @@ LONG_VALUES = {'--message', '--file', '--author', '--date', '--template', '--cle
                '--reedit-message', '--fixup', '--squash', '--trailer', '--push-option', '--repo',
                '--receive-pack', '--exec', '--onto', '--strategy', '--strategy-option'}
 CONFIG_READS = {'--get', '--get-all', '--get-regexp', '--list', '-l', 'get', 'list'}
+RUN_VALUE_FLAGS = {'-r', '--ref', '-f', '--raw-field', '-F', '--field', '-R', '--repo'}
 RELEASE_WRITES = {'create', 'edit', 'delete', 'upload', 'delete-asset'}
 RELEASE_DISPATCH = re.compile(r'actions/workflows/[^/]*release[^/]*/dispatches')
 RELEASE_API = re.compile(r'^/?repos/[^/]+/[^/]+/releases(/|$)')
@@ -131,7 +134,7 @@ def _gh(args):
     pairs = list(zip(words, words[1:]))
     if any(first == 'release' and second in RELEASE_WRITES for first, second in pairs[:2]):
         return RELEASE
-    if ('workflow', 'run') in pairs[:2] and 'release' in ' '.join(words).lower():
+    if ('workflow', 'run') in pairs[:2] and 'release' in _workflow(args).lower():
         return RELEASE
     if words[:1] == ['api']:
         if any(RELEASE_DISPATCH.search(word) for word in words):
@@ -139,6 +142,16 @@ def _gh(args):
         if any(RELEASE_API.search(word) for word in words) and _api_method(args) != 'GET':
             return RELEASE
     return None
+
+
+def _workflow(args):
+    """The workflow that `gh workflow run` names, without the values of its options."""
+    index = args.index('run') + 1
+    while index < len(args):
+        if not args[index].startswith('-'):
+            return args[index]
+        index += 2 if args[index] in RUN_VALUE_FLAGS else 1
+    return ''
 
 
 def _api_method(args):

@@ -58,7 +58,8 @@ lint-actions:
 
 # Root ignores file permission bits, so tests of unreadable files would fail in
 # a container that runs as root. Dropping these capabilities restores the bits.
-unprivileged := if `id -u` == "0" { "setpriv --bounding-set=-dac_override,-dac_read_search" } else { "" }
+# Root still has to own the checkout, or it could not write the build output.
+unprivileged := if `[ "$(id -u)" = 0 ] && [ -O . ] && command -v setpriv >/dev/null && echo yes || true` == "yes" { "setpriv --bounding-set=-dac_override,-dac_read_search" } else { "" }
 
 test:
     {{ unprivileged }} cargo test --workspace --locked --target-dir {{ target_dir }}

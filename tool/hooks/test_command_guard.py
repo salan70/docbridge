@@ -60,6 +60,7 @@ BLOCKED = {
     g.RELEASE: (
         'gh workflow run release-vnext.yml -f version=1.0.0',
         'gh -R o/r workflow run "Release vNext"',
+        'gh workflow run --ref main release-vnext.yml',
         'gh release create v1.0.0',
         'gh release delete v1.0.0 --yes',
         'gh api -X POST repos/o/r/actions/workflows/release-vnext.yml/dispatches',
@@ -94,6 +95,8 @@ ALLOWED = (
     'gh api repos/o/r/releases/latest --jq .name',
     'gh api -X GET repos/o/r/releases -f per_page=5',
     'gh workflow run ci.yml',
+    'gh workflow run ci.yml --ref chore/release-1.0.0',
+    'gh workflow run --ref chore/release-1.0.0 ci.yml',
     'gh pr create --title "chore: release 1.0.0"',
     'gh pr merge 12 --merge',
     'just release 1.0.0',

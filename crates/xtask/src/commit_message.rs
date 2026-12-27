@@ -16,7 +16,9 @@ const TYPES: [(&str, &str); 11] = [
     ("revert", "⏪"),
 ];
 /// Subjects that Git writes itself.
-const GENERATED: [&str; 5] = ["Merge ", "Revert ", "fixup! ", "squash! ", "amend! "];
+const GENERATED: [&str; 6] = [
+    "Merge ", "Revert ", "Reapply ", "fixup! ", "squash! ", "amend! ",
+];
 
 pub fn check(message: &str) -> Result<(), String> {
     let subject = message
@@ -83,6 +85,7 @@ mod tests {
             "🔧 chore(pstack)!: move the pin\n\nBody text.",
             "Merge branch 'main' into feat/x",
             "Revert \"✨ feat: add a command\"",
+            "Reapply \"✨ feat: add a command\"",
             "fixup! ✨ feat: add a command",
         ] {
             assert_eq!(check(subject), Ok(()), "{subject}");
