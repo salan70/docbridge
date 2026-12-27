@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Commands guide now states that `deinit` has no `--yes` option and no
   longer describes release publication as pending.
 
+### Security
+
+- Update `serde_json` to 1.0.157, which fixes RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650, and RUSTSEC-2026-0659.
+
 ## [0.18.0] - 2026-11-26
 
 ### Added
