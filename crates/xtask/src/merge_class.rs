@@ -180,8 +180,10 @@ fn path_reason(path: &str) -> Option<&'static str> {
     if let Some((reason, _)) = OWNER.iter().find(|(_, rules)| rules.iter().any(covers)) {
         return Some(reason);
     }
-    let name = path.rsplit('/').next().unwrap_or(path);
-    if ["AGENTS.md", "CLAUDE.md"].contains(&name) {
+    let agent_rule = |name: &str| {
+        name.starts_with('.') || ["AGENTS.md", "AGENTS.override.md", "CLAUDE.md"].contains(&name)
+    };
+    if path.split('/').any(agent_rule) {
         return Some("defines a check or an agent rule");
     }
     let known = AGENT.iter().any(|(prefix, suffix)| {
@@ -277,6 +279,8 @@ mod tests {
             "crates/kokoronome/src/rustfmt.toml",
             "docs/specs/.oxfmtrc.json",
             "docs/specs/AGENTS.md",
+            "docs/specs/.claude/skills/x/SKILL.md",
+            "docs/specs/AGENTS.override.md",
             "crates/kokoronome/src/lifecycle.rs",
             "crates/kokoronome/src/markdown.rs",
             "crates/xtask/src/merge_class.rs",
