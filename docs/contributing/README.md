@@ -139,14 +139,14 @@ Issues own problems and acceptance criteria; PRs own delivered results and verif
 | `.agents/rules/`                    | pstack override rules and model table              |
 | `README.md`                         | Installation, readiness, and routes to guides      |
 | `crates/docbridge/guides/`          | Canonical offline user tasks                       |
-| `docs/specs/vnext-contracts.md`     | Single developer behavior contract                 |
+| `docs/specs/contracts.md`           | Single developer behavior contract                 |
 | `docs/contributing/README.md`       | Contributor workflow and documentation policy      |
 | `docs/contributing/architecture.md` | Module responsibilities and dependencies           |
 | `docs/contributing/releasing.md`    | Detailed release operations and pending work       |
 
 Embedded guides link only to each other by filename because `docbridge docs` prints them without a checkout.
 They have no active `@code` annotations and stay outside `include.docs`.
-The distributable Skill follows the [Skill and guide split](../specs/vnext-contracts.md#skill-and-guide-split).
+The distributable Skill follows the [project asset rules](../specs/contracts.md#project-assets).
 Link normative sections and design references to the Rust file implementing them, using `@code` before a heading.
 Tests, re-export modules, process prose, and overviews can remain unlinked; zero unlinked items is not a goal.
 Send changed paths to `just links --stdin --ignore-unmanaged` in one batch.
@@ -154,7 +154,7 @@ Empty stdin selects nothing. Check stderr and treat exit 2 as a partial result.
 Read the linked files and sections directly or request their text with `just links <path> --include-content`.
 Confirm that both sides agree and update them if needed.
 See the [automation guide](../../crates/docbridge/guides/automation.md) for a Git diff example.
-Historical CHANGELOG links remain unchanged even when their targets have retired.
+Released CHANGELOG entries stay unchanged, except that a link to a deleted file points to its last version.
 
 ### Test conventions
 

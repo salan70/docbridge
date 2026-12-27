@@ -25,7 +25,7 @@ The Rust CLI is released only by a maintainer dispatching **Release vNext**
 (`release-vnext.yml`). Merging a pull request publishes nothing, and no npm or
 Marketplace removal or Nixpkgs submission happens merely to close an issue.
 What a release contains and how users verify it is the
-[release integrity contract](../specs/vnext-contracts.md#release-integrity).
+[release integrity contract](../specs/contracts.md#release-integrity).
 
 ### Required configuration
 

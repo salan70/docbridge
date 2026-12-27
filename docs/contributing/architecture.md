@@ -68,7 +68,7 @@ and the text rendering of a graph.
 `snapshot.rs` runs Git and maps paths to object IDs for the two snapshots.
 `review.rs` selects managed blobs using the target configuration and builds
 the same section IDs and edges as a working tree scan. It groups changed
-paths by unchanged section using the [review rules](../specs/vnext-contracts.md#review-unchanged-sections).
+paths by unchanged section using the [review rules](../specs/contracts.md#review-unchanged-sections).
 
 <!-- @code crates/docbridge/src/lifecycle.rs -->
 <!-- @code crates/docbridge/src/cli_lifecycle.rs -->

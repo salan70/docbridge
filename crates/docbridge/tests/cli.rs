@@ -666,7 +666,7 @@ fn embedded_docs_work_without_project_configuration_or_guide_files() {
         .lines()
         .map(|line| line.split_once(':').unwrap().0.to_owned())
         .collect();
-    assert_eq!(names.len(), 8);
+    assert_eq!(names.len(), 6);
     for name in names {
         let guide = p.run(&["docs", "show", &name]);
         assert_eq!(guide.status.code(), Some(0), "{name}");

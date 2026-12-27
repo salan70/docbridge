@@ -109,7 +109,7 @@ fn docs_work_offline_from_an_empty_scrubbed_environment() {
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .collect();
-    assert!(names.len() >= 8, "{list}");
+    assert!(names.len() >= 6, "{list}");
     for name in names {
         assert_ok(&["docs", "show", name]);
     }
@@ -194,23 +194,6 @@ fn binary_options(command: &str, global_help: &str) -> std::collections::BTreeSe
     set
 }
 
-/// The lines strictly between the `start` heading and the `end` heading. Line
-/// based, so a CRLF checkout (Git on Windows) reads the same as LF.
-fn section(text: &str, start: &str, end: &str) -> String {
-    let mut lines = text.lines().skip_while(|l| *l != start);
-    assert!(lines.next().is_some(), "missing {start}");
-    let body: Vec<&str> = lines.take_while(|l| *l != end).collect();
-    body.join("\n")
-}
-
-#[test]
-fn section_reads_lf_and_crlf_alike() {
-    let lf = "# T\n## Commands\na\nb\n## Output model\nc\n";
-    let crlf = lf.replace('\n', "\r\n");
-    assert_eq!(section(lf, "## Commands", "## Output model"), "a\nb");
-    assert_eq!(section(&crlf, "## Commands", "## Output model"), "a\nb");
-}
-
 #[test]
 fn help_and_command_guide_agree() {
     let help = Project::new().run(&["--help"]);
@@ -220,8 +203,6 @@ fn help_and_command_guide_agree() {
         "validate", "links", "unlinked", "review", "init", "deinit", "docs",
     ];
     let guide = fs::read_to_string(crate_dir().join("guides/commands.md")).unwrap();
-    let spec = fs::read_to_string(crate_dir().join("../../docs/specs/vnext-contracts.md")).unwrap();
-    let syntax = section(&spec, "## Commands", "## Output model");
     for command in commands {
         assert!(
             help.lines().any(|l| l.trim_start().starts_with(command)),
@@ -233,14 +214,6 @@ fn help_and_command_guide_agree() {
             .find(|l| l.starts_with(&format!("| `{command}`")))
             .unwrap_or_else(|| panic!("guide lacks {command}"));
         assert_eq!(options(row), expected, "guide options for {command}");
-        let line = syntax
-            .lines()
-            .find(|l| {
-                l.strip_prefix(&format!("docbridge {command}"))
-                    .is_some_and(|r| r.is_empty() || r.starts_with(' '))
-            })
-            .unwrap_or_else(|| panic!("spec syntax lacks {command}"));
-        assert_eq!(options(line), expected, "spec options for {command}");
     }
 }
 

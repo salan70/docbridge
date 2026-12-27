@@ -10,16 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `links` and `unlinked` accept absolute selectors within the project root.
-- The Automation and Migration guides now show how to review changed files
-  in one query and request full text only when needed.
+- The README and embedded guides are shorter. The Automation guide pins `0.18.0`
+  in its GitHub Actions example.
+- When `init` finds a Skill that it did not install, the error now says to move
+  or delete that directory.
 
-### Fixed
+### Removed
 
-- The Migration guide now covers legacy anchor slug differences, npm-based
-  invocation removal, generated-file exclusions, and leftover `related`
-  comments.
-- The Commands guide now states that `deinit` has no `--yes` option and no
-  longer describes release publication as pending.
+- The embedded `migration` and `troubleshooting` guides. The README links to the
+  last version of the migration guide for users of the npm package.
 
 ### Added
 
@@ -106,7 +105,7 @@ This release replaces the npm package with a native DocBridge CLI written in
 Rust. It is a breaking change with no compatibility layer and no automatic
 conversion. Migrate an existing project with the Migration guide:
 `docbridge docs show migration`, or
-[`crates/docbridge/guides/migration.md`](crates/docbridge/guides/migration.md).
+[`crates/docbridge/guides/migration.md`](https://github.com/salan70/docbridge/blob/f6621133f1d49614a1ee4f350d07fd93c446984e/crates/docbridge/guides/migration.md).
 
 ### Changed
 

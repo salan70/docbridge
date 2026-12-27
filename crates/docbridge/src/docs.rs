@@ -20,19 +20,9 @@ const GUIDES: &[(&str, &str, &str)] = &[
         include_str!("../guides/commands.md"),
     ),
     (
-        "troubleshooting",
-        "Resolve diagnostics",
-        include_str!("../guides/troubleshooting.md"),
-    ),
-    (
         "automation",
         "Automate structural checks",
         include_str!("../guides/automation.md"),
-    ),
-    (
-        "migration",
-        "Migrate an existing project",
-        include_str!("../guides/migration.md"),
     ),
     (
         "deinit",
@@ -76,9 +66,7 @@ mod tests {
             "configuration",
             "linking",
             "commands",
-            "troubleshooting",
             "automation",
-            "migration",
             "deinit",
         ] {
             assert!(!show(name).unwrap().trim().is_empty(), "{name}");

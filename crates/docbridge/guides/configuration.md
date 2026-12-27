@@ -1,6 +1,6 @@
 # Configuration
 
-DocBridge vNext requires `docbridge.config.json`. Select code by paths and extensions, and documentation by paths. Markdown uses the `.md` extension; DocBridge does not classify code by language.
+DocBridge reads `docbridge.config.json` in the project root.
 
 ```json
 {
@@ -9,14 +9,24 @@ DocBridge vNext requires `docbridge.config.json`. Select code by paths and exten
       "paths": ["src", "packages/*/src"],
       "extensions": [".ts", ".tsx", ".js"]
     },
-    "docs": ["docs"]
+    "docs": ["docs", "README.md"]
   },
   "exclude": { "code": ["**/*.test.ts", "**/*.d.ts"] }
 }
 ```
 
-Globs support segment-local `*` and recursive `**`. Exclusions take precedence; empty include lists select no files, and unknown keys are errors (`"exclude": {}` is valid). Extensions are case-sensitive. `include.code.extensions` is one list shared by every `include.code.paths` entry — an extension added for one directory also manages matching files under the other included directories; per-path extension lists are not supported. To keep files with a shared extension out of one directory, name them in `exclude.code`. Managed paths are root-relative with `/`; absolute paths, `..`, backslashes and `#` in filenames are rejected. `.` is allowed only as a discovery root. Windows drive prefixes such as `C:/x` and `C:foo` are rejected everywhere; other colons are accepted on Unix but rejected on Windows to protect against alternate data streams, and names invalid on the host platform fail when read.
+- `include.code.paths` and `include.docs` name directories, which are searched recursively, or single files.
+- `include.code.extensions` applies to every code path and is case-sensitive. To leave out some files with a listed extension, add them to `exclude.code`.
+- Documentation files end in `.md`.
+- In a glob, `*` matches within one path segment and `**` matches across segments.
+- `exclude` wins over `include`. An empty list selects nothing. An unknown key is an error.
+- Paths are relative to the root and use `/`. Absolute paths, `..`, backslashes, and `#` are rejected. Use `.` for the root itself.
+- DocBridge does not follow symlinks when it scans code and documentation. A symlink inside an included path is an error, and so is a selected file that is unreadable or not UTF-8 text.
 
-`include.code.paths` and `include.docs` select directories, including directories matched by a glob; their descendants are discovered recursively. The `links` selector glob is different: it selects managed file paths. How the `links` command treats directory paths is described in [Commands](commands.md). The selected root is canonicalized, but symlinks or reparse points in managed paths are rejected and discovery never follows them. Git metadata is always avoided; other hidden paths follow configuration. Unreadable, non-UTF-8 or NUL-containing files make the result incomplete. Without `--root`, commands requiring configuration use only the current directory, never an ancestor.
+## What init writes
 
-`docbridge init` proposes a candidate configuration that stays reviewable on real projects: `include.code.extensions` holds only extensions from a fixed list of common source-file extensions, and init reports the top skipped extensions with file counts so more can be added by hand (binary, asset, lock, and generated extensions are never proposed), `include.docs` names each outermost directory containing Markdown files (root-level files stay literal entries), and `include.code.paths` drops directories already covered by `.`. It does not overwrite an existing configuration or change links or CI. Noninteractive init without `--yes` may inspect or dry-run but cannot write. `--force` replaces only recorded managed Skill files; it never follows a link outside the project or deletes unrecorded user files. The default Skill is `.agents/skills/docbridge/`; `--claude` adds `.claude/skills/docbridge/`. A Skill reached through links is managed when each link is an ancestor of the Skill directory and resolves inside the project, the layout `.agents/skills -> ../.claude/skills` uses to share one skills tree; two Skill locations resolving to the same directory hold a single Skill. The Skill directory and its contents must be real files; a link there, or any ancestor link escaping the project, is rejected with an error naming the link and a remedy. A record inside each Skill identifies owned files by confined relative paths and content hashes. Invalid records, escaping paths and symlinks cannot authorize removal; an old Skill without a valid record is unmanaged and must be retired manually before init.
+`docbridge init` proposes a configuration from the files it finds and installs an agent Skill in `.agents/skills/docbridge/`. With `--claude`, it also installs `.claude/skills/docbridge/`. Without a terminal, it writes only with `--yes`.
+
+`init` never overwrites an existing configuration. It lists common source extensions only, and prints the other extensions it skipped so that you can add them.
+
+`--force` replaces the Skill files that DocBridge installed, including your edits to them. The Skill directory and its files must not be symlinks. A parent directory may be a symlink if it stays inside the project, such as `.agents/skills -> ../.claude/skills`.

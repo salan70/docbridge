@@ -1,10 +1,11 @@
 # Getting started
 
-DocBridge connects code files to Markdown sections. It checks link structure; an AI agent or another reviewer must check whether linked content agrees in meaning.
+DocBridge links Markdown sections to code files and checks that the links hold.
+It cannot tell whether the text matches the code. You or a coding agent review that.
 
-1. Install the native binary and put `docbridge` on your `PATH`.
-2. Run `docbridge init` and review the suggested code paths, extensions, and documentation paths.
-3. Add file-level links in Markdown as described in [Linking](linking.md).
-4. Run `docbridge validate`, then review meaning and coverage with `docbridge links` and `docbridge unlinked`.
+1. Run `docbridge init`. Check the code paths, extensions, and documentation paths that it proposes. See [Configuration](configuration.md).
+2. Add a link before a heading. See [Linking](linking.md).
+3. Run `docbridge validate` to check the links.
+4. Run `docbridge unlinked` to list what no link covers. See [Commands](commands.md).
 
-The bundled guides work offline through `docbridge docs`, `docbridge docs list`, and `docbridge docs show <name>`. The installed agent Skill is a short entry point; these guides own the detailed guidance.
+To run the checks in CI or a hook, see [Automation](automation.md).
