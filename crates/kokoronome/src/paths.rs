@@ -260,10 +260,11 @@ mod tests {
         let (_temp, root) = project();
         assert!(!exists(&root, "dir/missing").unwrap());
         // Names in the directory can be listed, but not inspected.
-        with_mode(&root.join("dir"), 0o400, || {
-            assert!(resolve(&root, "dir/file").is_err());
-            assert!(exists(&root, "dir/file").is_err());
+        let (resolved, found) = with_mode(&root.join("dir"), 0o400, || {
+            (resolve(&root, "dir/file"), exists(&root, "dir/file"))
         });
+        assert!(resolved.is_err());
+        assert!(found.is_err());
     }
     #[test]
     fn an_unreadable_directory_is_skipped_and_an_unreadable_root_is_an_error() {
