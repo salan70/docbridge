@@ -16,6 +16,8 @@ just doctor
 `just setup` sets `core.hooksPath` to `.githooks`; the pre-commit hook runs only
 the fast read-only checks, `just format-check` and `just validate`, over the
 working tree, not only the staged snapshot, and never modifies files.
+The hook uses `nix develop` outside the shell or when a required tool is missing.
+It reports failed checks without retrying them.
 `just doctor` confirms that the required tools are visible.
 
 Without Nix, `flake.nix` is the authoritative tool list; install all of its
@@ -147,7 +149,11 @@ They have no active `@code` annotations and stay outside `include.docs`.
 The distributable Skill follows the [Skill and guide split](../specs/vnext-contracts.md#skill-and-guide-split).
 Link normative sections and design references to the Rust file implementing them, using `@code` before a heading.
 Tests, re-export modules, process prose, and overviews can remain unlinked; zero unlinked items is not a goal.
-Run `just links <path> --include-content` for changed linked sections and confirm agreement or update counterparts.
+Send changed paths to `just links --stdin --ignore-unmanaged` in one batch.
+Empty stdin selects nothing. Check stderr and treat exit 2 as a partial result.
+Read the linked files and sections directly or request their text with `just links <path> --include-content`.
+Confirm that both sides agree and update them if needed.
+See the [automation guide](../../crates/docbridge/guides/automation.md) for a Git diff example.
 Historical CHANGELOG links remain unchanged even when their targets have retired.
 
 ### Test conventions

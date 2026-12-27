@@ -600,7 +600,7 @@ fn keep_selected(nodes: Vec<Node>, selection: &Selection) -> Vec<Node> {
     kept
 }
 
-fn line_start(text: &str, line: usize) -> usize {
+pub(crate) fn line_start(text: &str, line: usize) -> usize {
     if line <= 1 {
         return 0;
     }
