@@ -6,6 +6,7 @@ It exits 2, which blocks the command and shows the reason to the agent, for:
 - bypassing the Git hooks: `--no-verify`, `git commit -n`, or pointing `core.hooksPath` away from `.githooks`
 - rewriting pushed history: any forced `git push`, `--mirror`
 - discarding work: `git reset --hard`
+- staging the whole tree: `git add .`, `git add -A`
 - publishing: dispatching the release workflow, or writing a GitHub release
 
 Rules that GitHub already enforces on the server (direct pushes to `main`, squash and rebase merges)
@@ -25,14 +26,16 @@ HOOKS_PATH = 'core.hookspath'
 HOOKS = 'It bypasses the Git hooks. Fix what the hook reports, then run the plain command again.'
 FORCE = 'It rewrites pushed history. Bring in `main` with a merge and push normally.'
 RESET = 'It discards uncommitted work. Use `git restore <path>` or `git switch` instead.'
+STAGE_ALL = 'It stages files you did not review. Name the paths, or use `git add -u` for tracked files.'
 RELEASE = 'Only a maintainer publishes a release (docs/contributing/releasing.md).'
 SOURCE = ('Blocked by tool/hooks/command_guard.py. If the user explicitly wants this exact command, '
           'give it to them to run in their own terminal.')
 
 GIT_VALUE_FLAGS = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'}
+WHOLE_TREE = {'.', './', ':/', ':', '*'}
 HOOKED = {'commit', 'push', 'merge', 'rebase', 'am', 'cherry-pick', 'revert'}
 # Short options that take a value, per subcommand; the rest of the word or the next word is that value.
-SHORT_VALUES = {'commit': 'mFCct', 'push': 'o', 'merge': 'mFsX', 'rebase': 'sXxC', 'am': 'Cp',
+SHORT_VALUES = {'add': '', 'commit': 'mFCct', 'push': 'o', 'merge': 'mFsX', 'rebase': 'sXxC', 'am': 'Cp',
                 'cherry-pick': 'msX', 'revert': 'msX'}
 # Short options whose optional value is the rest of the word, as in `-uno`.
 SHORT_ATTACHED = {'commit': 'uS'}
@@ -86,6 +89,13 @@ def _config(args):
     return HOOKS if value and value != ['.githooks'] else None
 
 
+def _stages_all(args):
+    names, words = _options('add', args)
+    if names & {'-p', '--patch', '-i', '--interactive', '-u', '--update', '-n', '--dry-run'}:
+        return False
+    return bool(WHOLE_TREE & set(words)) or not words and bool(names & {'-A', '--all'})
+
+
 def _git(args):
     index = 0
     while index < len(args) and args[index].startswith('-'):
@@ -103,6 +113,8 @@ def _git(args):
         return RESET if '--hard' in rest else None
     if subcommand == 'config':
         return _config(rest)
+    if subcommand == 'add':
+        return STAGE_ALL if _stages_all(rest) else None
     if subcommand not in HOOKED:
         return None
     names, words = _options(subcommand, rest)
