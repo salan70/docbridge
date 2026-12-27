@@ -26,22 +26,25 @@ fn query_path(root: &Path, input: &str) -> Result<String, String> {
     if input.split(['/', '\\']).any(|part| part == "..") {
         return Err(format!("invalid selector path: {input:?}"));
     }
-    let base = path
-        .ancestors()
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .find(|ancestor| {
-            *ancestor == root || fs::canonicalize(ancestor).is_ok_and(|resolved| resolved == root)
-        })
-        .ok_or_else(|| format!("selector outside project root: {input}"))?;
-    let relative = path
-        .strip_prefix(base)
-        .map_err(|_| format!("selector outside project root: {input}"))?;
+    let relative = if let Ok(relative) = path.strip_prefix(root) {
+        relative
+    } else {
+        // Stop at the first spelling of the canonical root so symlinks below
+        // it remain visible to the managed path checks.
+        let base = path
+            .ancestors()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .find(|ancestor| fs::canonicalize(ancestor).is_ok_and(|resolved| resolved == root))
+            .ok_or_else(|| format!("selector outside project root: {input}"))?;
+        path.strip_prefix(base)
+            .map_err(|_| format!("selector outside project root: {input}"))?
+    };
     let relative = relative
         .to_str()
         .ok_or_else(|| format!("invalid selector path: {input:?}"))?
-        .replace('\\', "/");
+        .replace(std::path::MAIN_SEPARATOR, "/");
     let relative = if relative.is_empty() {
         ".".to_owned()
     } else {

@@ -116,6 +116,20 @@ fn absolute_query_paths_match_relative_paths() {
 
 #[cfg(unix)]
 #[test]
+fn absolute_backslash_does_not_select_a_different_file() {
+    let p = project();
+    p.write("docs/a.md", "# Hello\n");
+    let path = p.join(r"docs\a.md");
+    for command in ["links", "unlinked"] {
+        assert!(!p
+            .run(&[command, path.to_str().unwrap(), "--ignore-unmanaged"])
+            .status
+            .success());
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn absolute_unmanaged_symlink_is_rejected() {
     let p = project();
     std::os::unix::fs::symlink("/", p.join("escape")).unwrap();
