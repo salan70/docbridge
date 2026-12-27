@@ -1,3 +1,4 @@
+pub use crate::snapshot::ReviewSource;
 use crate::{
     output::{Graph, QueryDiagnostic},
     project::Project,
@@ -9,13 +10,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const HELP: &str = "DocBridge\n\nCommands:\n  validate  Validate configuration and Markdown links\n  links     Retrieve direct file/section links\n  unlinked  List uncovered code and Markdown regions\n  init      Initialize project assets\n  deinit    Remove project assets safely\n  docs      Read embedded guides\n  help      Show this help or a command's help\n\nRead commands: --json --root <directory>\nlinks: [selectors ...] --stdin --include-content --sections --ignore-unmanaged\nunlinked: [selectors ...] --stdin --ignore-unmanaged\n--version prints the installed version.\n";
+pub const HELP: &str = "DocBridge\n\nCommands:\n  validate  Validate configuration and Markdown links\n  links     Retrieve direct file/section links\n  review    Show unchanged sections linked to changed code\n  unlinked  List uncovered code and Markdown regions\n  init      Initialize project assets\n  deinit    Remove project assets safely\n  docs      Read embedded guides\n  help      Show this help or a command's help\n\nRead commands: --json --root <directory>\nlinks: [selectors ...] --stdin --include-content --sections --ignore-unmanaged\nreview: (--staged | --base <revision>) [--include-content]\nunlinked: [selectors ...] --stdin --ignore-unmanaged\n--version prints the installed version.\n";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Validate,
     Links,
     Unlinked,
+    Review,
     Init,
     Deinit,
     Docs,
@@ -32,6 +34,7 @@ pub struct Invocation {
     pub ignore_unmanaged: bool,
     pub stdin: bool,
     pub sections: bool,
+    pub review_source: Option<ReviewSource>,
     pub selectors: Vec<String>,
     /// Additional command owners parse these arguments in their own public handler.
     pub extra_args: Vec<String>,
@@ -56,6 +59,8 @@ impl Invocation {
                 )];
                 response.stdout = if args.first().is_some_and(|s| s == "validate") {
                     validation_json(&diagnostics, 0, 0, false)
+                } else if args.first().is_some_and(|s| s == "review") {
+                    serialize(&crate::review::Report::failed(diagnostics))
                 } else {
                     serialize(&Graph {
                         nodes: Vec::new(),
@@ -97,6 +102,7 @@ impl Invocation {
             Some("validate") => Command::Validate,
             Some("links") => Command::Links,
             Some("unlinked") => Command::Unlinked,
+            Some("review") => Command::Review,
             Some("init") => Command::Init,
             Some("deinit") => Command::Deinit,
             Some("docs") => Command::Docs,
@@ -110,6 +116,7 @@ impl Invocation {
             ignore_unmanaged: false,
             stdin: false,
             sections: false,
+            review_source: None,
             selectors: Vec::new(),
             extra_args: Vec::new(),
         };
@@ -147,7 +154,24 @@ impl Invocation {
                         invocation.stdin = true;
                         continue;
                     }
-                    "--include-content" if invocation.command == Command::Links => {
+                    "--staged" | "--base" if invocation.command == Command::Review => {
+                        if invocation.review_source.is_some() {
+                            return Err(failure(3, "choose exactly one of --staged or --base"));
+                        }
+                        invocation.review_source = Some(if arg == "--staged" {
+                            ReviewSource::Staged
+                        } else {
+                            let rev = args
+                                .next()
+                                .filter(|s| !s.is_empty() && !s.starts_with('-'))
+                                .ok_or_else(|| failure(3, "--base requires a revision"))?;
+                            ReviewSource::Base(rev.clone())
+                        });
+                        continue;
+                    }
+                    "--include-content"
+                        if matches!(invocation.command, Command::Links | Command::Review) =>
+                    {
                         invocation.include_content = true;
                         continue;
                     }
@@ -176,6 +200,9 @@ impl Invocation {
             }
             invocation.selectors.push(arg.clone());
         }
+        if invocation.command == Command::Review && invocation.review_source.is_none() {
+            return Err(failure(3, "review requires --staged or --base <revision>"));
+        }
         Ok(invocation)
     }
 }
@@ -202,6 +229,21 @@ pub fn dispatch_with_confirmation(
             }
         }
         Command::Docs => return embedded_docs(&invocation.extra_args),
+        Command::Review => {
+            let Some(source) = &invocation.review_source else {
+                return failure(3, "review requires --staged or --base <revision>");
+            };
+            let report = crate::review::run(&invocation.root, source, invocation.include_content);
+            return Response {
+                stdout: if invocation.json {
+                    serialize(&report)
+                } else {
+                    report.text()
+                },
+                stderr: diagnostic_text(&report.diagnostics),
+                exit_code: i32::from(!report.complete),
+            };
+        }
         Command::Init | Command::Deinit => {
             return crate::cli_lifecycle::dispatch(invocation, &mut confirm)
         }
