@@ -18,6 +18,55 @@ fn directory(root: &Path, relative: &str) -> bool {
         .is_some_and(|metadata| metadata.is_dir())
 }
 
+fn normalize_selector(root: &Path, input: &str) -> Result<String, String> {
+    let path = Path::new(input);
+    if !path.is_absolute() {
+        return Ok(input.to_owned());
+    }
+    if input.split(['/', '\\']).any(|part| part == "..") {
+        return Err(format!("invalid selector path: {input:?}"));
+    }
+    let relative = if let Ok(relative) = path.strip_prefix(root) {
+        relative
+    } else {
+        // Stop at the first spelling of the canonical root so symlinks below
+        // it remain visible to the managed path checks.
+        let base = path
+            .ancestors()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .find(|ancestor| fs::canonicalize(ancestor).is_ok_and(|resolved| resolved == root))
+            .ok_or_else(|| format!("selector outside project root: {input}"))?;
+        path.strip_prefix(base)
+            .map_err(|_| format!("selector outside project root: {input}"))?
+    };
+    let selector = relative
+        .to_str()
+        .ok_or_else(|| format!("invalid selector path: {input:?}"))?;
+    let (relative, fragment) = selector.split_at(selector.find('#').unwrap_or(selector.len()));
+    let relative = if relative.is_empty() {
+        ".".to_owned()
+    } else {
+        relative.replace(std::path::MAIN_SEPARATOR, "/")
+    };
+    config::validate_path(&relative, relative.contains('*') || relative == ".")?;
+    if relative != "." {
+        let prefix = relative
+            .split('/')
+            .take_while(|part| !part.contains('*'))
+            .collect::<Vec<_>>()
+            .join("/");
+        if !prefix.is_empty() {
+            crate::paths::resolve(root, &prefix)?;
+        }
+        if input.ends_with(std::path::is_separator) && !directory(root, &relative) {
+            return Err(format!("invalid selector path: {input:?}"));
+        }
+    }
+    Ok(format!("{relative}{fragment}"))
+}
+
 /// What a selector list resolves to: the node IDs it names, and the managed
 /// files it selected as whole files. Headingless Markdown has no node to
 /// stand for its file, so `unlinked` keeps a selected file's preamble through
@@ -55,10 +104,18 @@ fn resolve_selectors(
         );
         selection.files.extend(project.files.keys().cloned());
     }
-    for selector in selectors.iter().collect::<BTreeSet<_>>() {
+    for input in selectors.iter().collect::<BTreeSet<_>>() {
+        let normalized = match normalize_selector(&project.root, input) {
+            Ok(path) => path,
+            Err(error) => {
+                diagnostics.push(QueryDiagnostic::new("selector", input, None, error));
+                continue;
+            }
+        };
+        let selector = normalized.as_str();
         let (path, section) = selector
             .split_once('#')
-            .map_or((selector.as_str(), None), |(p, s)| (p, Some(s)));
+            .map_or((selector, None), |(p, s)| (p, Some(s)));
         if sections_only && section.is_some() {
             diagnostics.push(QueryDiagnostic::new(
                 "selector",
@@ -73,7 +130,10 @@ fn resolve_selectors(
             Some(stripped) if directory(&project.root, stripped) => stripped,
             _ => path,
         };
-        if let Err(e) = config::validate_path(path, path.contains('*')) {
+        if let Err(e) = config::validate_path(
+            path,
+            path.contains('*') || (path == "." && Path::new(input).is_absolute()),
+        ) {
             diagnostics.push(QueryDiagnostic::new("selector", path, None, e));
             continue;
         }
@@ -106,7 +166,7 @@ fn resolve_selectors(
                     }
                 }
             } else {
-                selection.nodes.insert(selector.clone());
+                selection.nodes.insert(selector.to_owned());
             }
         } else if path.contains('*') {
             selection.files.extend(
@@ -132,8 +192,12 @@ fn resolve_selectors(
                     .filter(|n| eligible(n) && n.path == path)
                     .map(|n| n.id.clone()),
             );
-        } else if directory(&project.root, path) {
-            let recursive = format!("{path}/**");
+        } else if path == "." || directory(&project.root, path) {
+            let recursive = if path == "." {
+                "**".to_owned()
+            } else {
+                format!("{path}/**")
+            };
             selection.files.extend(
                 project
                     .files
