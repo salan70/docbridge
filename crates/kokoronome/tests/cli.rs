@@ -2054,3 +2054,12 @@ fn an_unlinked_preamble_ends_before_the_first_heading() {
         json!([{"start_line": 1, "end_line": 2}])
     );
 }
+
+#[test]
+fn two_spellings_of_a_broken_selector_are_one_error() {
+    let p = project();
+    let absolute = fs::canonicalize(&*p).unwrap().join("none.rs");
+    let args = ["links", "--json", "none.rs", absolute.to_str().unwrap()];
+    let (_, v) = p.json(&args);
+    assert_eq!(v["diagnostics"].as_array().unwrap().len(), 1, "{v}");
+}

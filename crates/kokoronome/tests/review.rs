@@ -301,3 +301,35 @@ fn review_requires_exactly_one_comparison_and_reports_missing_revisions() {
     assert_eq!(v["complete"], false);
     assert!(!v["diagnostics"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn submodules_are_ignored() {
+    let p = repo();
+    let entry = format!("160000,{},vendor", "a".repeat(40));
+    git(&p, &["update-index", "--add", "--cacheinfo", &entry]);
+    let (output, value) = p.json(&["review", "--staged", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{value}");
+    git(&p, &["commit", "-qm", "submodule"]);
+    let (output, value) = p.json(&["review", "--base", "HEAD", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{value}");
+}
+
+#[test]
+fn an_unmerged_entry_is_an_error() {
+    let p = repo();
+    git(&p, &["branch", "other"]);
+    p.write("src/upload.rs", "ours\n");
+    git(&p, &["commit", "-qam", "ours"]);
+    git(&p, &["checkout", "-q", "other"]);
+    p.write("src/upload.rs", "theirs\n");
+    git(&p, &["commit", "-qam", "theirs"]);
+    let merge = Command::new("git")
+        .current_dir(&*p)
+        .args(["merge", "-q", "-"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success());
+    let (output, value) = p.json(&["review", "--staged", "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(value["diagnostics"][0]["message"], "unmerged index entries");
+}
