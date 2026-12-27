@@ -39,7 +39,7 @@ On a GitHub-hosted Ubuntu runner, use a pinned version and checksum:
 
 Copy the checksum for `docbridge-x86_64-unknown-linux-musl` from the `SHA256SUMS` asset of the release that you pin. When another file pins the DocBridge version, such as a Nix flake, update that pin in the same change as `DOCBRIDGE_VERSION` and `DOCBRIDGE_SHA256`.
 
-Use `docbridge links` to provide directly related files and sections for a human or AI semantic review. `--include-content` includes full, untruncated content. For structured consumers, `--json` returns nodes and edges. Handle partial success exit 2 and stderr warnings before treating the result as complete.
+Use `docbridge links` to discover directly related files and sections for a human or AI semantic review. First inspect the relationships without content, then read the relevant files and sections or request `--include-content` for selected paths. That flag includes full, untruncated content. For structured consumers, `--json` returns nodes and edges. Handle partial success exit 2 and stderr warnings before treating the result as complete.
 
 To review the files a branch changes, feed its diff into `links` and pass `--ignore-unmanaged` so entries outside the managed set do not make the result incomplete:
 
@@ -47,6 +47,6 @@ To review the files a branch changes, feed its diff into `links` and pass `--ign
 git -c core.quotePath=false diff --name-only --diff-filter=d origin/main...HEAD | docbridge links --stdin --ignore-unmanaged
 ```
 
-Invalid section selectors, missing or unreadable managed files, and unsafe paths in the list are still reported, so an exit 2 keeps its partial-result meaning. A list made only of unmanaged entries exits 0 with an empty graph only when the project has no other diagnostics; project-wide diagnostics, such as a broken annotation elsewhere, still make the result incomplete. Git octal-escapes non-ASCII paths by default; `-c core.quotePath=false` keeps them literal so `links` can read them.
+Empty stdin selects nothing, rather than the whole project. Invalid section selectors, missing or unreadable managed files, and unsafe paths in the list are still reported, so an exit 2 keeps its partial-result meaning. A list made only of unmanaged entries exits 0 with an empty graph only when the project has no other diagnostics; project-wide diagnostics, such as a broken annotation elsewhere, still make the result incomplete. Git octal-escapes non-ASCII paths by default; `-c core.quotePath=false` keeps them literal so `links` can read them.
 
 The old `related --gate` workflow is not part of vNext. Structural checks cannot decide whether code and documentation mean the same thing, so keep semantic review as an explicit separate step. With `--json`, warnings and errors go to stderr and stdout stays valid JSON.
