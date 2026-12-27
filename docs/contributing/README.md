@@ -3,6 +3,16 @@
 You need no secret, cloud account, or private repository to build, test, or open a pull request.
 Open an issue first only for a large change or for an [external resource](#external-resources).
 
+## Report a problem or an idea
+
+Open one issue per finding, in English. Search the open and closed issues first, and comment on a match instead.
+
+- **Problem:** the command, the output you got, and what you expected. For an idea, the task you were doing and what you did instead.
+- **Version:** the output of `kokoronome --version`. Check that the latest release still has the problem.
+- **Example:** the smallest configuration, Markdown, and file names that show it.
+
+Issues are public. If your project is private, rebuild the example with invented names, and leave out its name, code, documents, paths, and links. If you cannot explain the finding without them, do not open an issue.
+
 ## Development environment
 
 Install [Nix](https://nixos.org/download/) and run `nix develop`, or `direnv allow` if you use direnv.

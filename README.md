@@ -56,3 +56,5 @@ kokoronome docs                # read the guides for your version
 ## Contributing
 
 See the [contributor guide](docs/contributing/README.md).
+To tell us what went wrong or what is missing, see
+[Report a problem or an idea](docs/contributing/README.md#report-a-problem-or-an-idea).
