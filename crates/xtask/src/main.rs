@@ -1,6 +1,7 @@
 use std::{path::Path, process::Command};
 mod commit_message;
 mod content_check;
+mod merge_class;
 mod release;
 mod skill_check;
 
@@ -45,10 +46,13 @@ fn execute(
         Some("content-check") if args.len() == 1 => content_check::check(root, runner)
             .map(|()| String::new())
             .map_err(|e| (1, e)),
+        Some("merge-class") if args.len() == 3 => {
+            merge_class::classify(root, &args[1], &args[2], runner).map_err(|e| (1, e))
+        }
         _ => Err((
             2,
             "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check KOKORONOME_BINARY | \
-             xtask commit-message FILE | xtask content-check"
+             xtask commit-message FILE | xtask content-check | xtask merge-class BASE HEAD"
                 .into(),
         )),
     }

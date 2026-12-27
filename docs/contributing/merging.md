@@ -1,0 +1,42 @@
+# Merging
+
+A coding agent may merge a pull request that meets every condition below. If one is unmet or in doubt, the owner decides.
+
+## Conditions for an agent
+
+1. The author has write access, and the branch is in this repository, not in a fork.
+2. `just merge-class <head>` prints `agent`.
+3. `ci` passed on the head commit, which contains the current `main`.
+4. An agent that did not write the change [reviewed](README.md#review-before-merge) that commit, and no P0 or P1 is open. After a later commit, the same reviewer checks the new head.
+5. The change stays within what the owner or an issue asked for.
+
+Record the class, the reviewed commit, and the review result in the pull request. Then merge that exact commit:
+
+```sh
+gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f merge_method=merge -f sha=<reviewed commit>
+```
+
+If `main` moved, merge it into the branch and check the conditions again.
+
+## Changes that need the owner
+
+`just merge-class` prints `owner` and the reasons for these changes:
+
+- checks, lints, agent rules, and the merge rules
+- code that decides which user files `init` and `deinit` change
+- dependencies, versions, the release process, the security model, and the license
+- a breaking change, a removed test, or a new lint suppression
+- any path that the command does not know
+
+The command judges only what Git records. The reviewer also asks for the owner when a change does one of these without saying so:
+
+- removes or changes the meaning of an option, exit code, diagnostic code, or JSON field
+- weakens what a test checks
+
+A reviewer can raise `agent` to `owner`, but never the reverse.
+
+## Limits
+
+An agent that uses the owner's account looks like the owner to GitHub, so nothing on the server enforces these rules.
+`just merge-class` runs the version of the command on `main`, so a pull request cannot change its own class.
+Publishing a release always needs the [release approval](releasing.md#release-a-version).
