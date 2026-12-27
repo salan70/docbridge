@@ -17,7 +17,11 @@ When a global rule conflicts with this repository's rules, this repository wins.
 
 Undoing a design costs much more than undoing code, so treat design work as high risk even when the user does not say so. Design work decides a public contract (commands, JSON output, configuration, exit codes), the shape of shared types, module boundaries, or the skeleton of a new mechanism. A type added inside one file is not design work.
 
-For design work, read `poteto-mode` and the installed Principles that apply, such as `principle-model-the-domain` and `principle-boundary-discipline`, and sketch the types and boundaries with `architect` before code. Check a change that reaches widely into existing code with `blast-radius`. In the report, name the Principles that changed a decision, or write "none".
+For design work, read `poteto-mode` and the installed Principles that apply, such as `principle-model-the-domain` and `principle-boundary-discipline`, and sketch the types and boundaries with `architect` before code. When the shapes split into two or more, compare them with `arena` or test them with `interrogate`. Check a change that reaches widely into existing code with `blast-radius`. In the report, name the Principles that changed a decision, or write "none".
+
+## Reframe default
+
+In a thread for design, investigation, or a new feature, run the light version of `.agents/skills/reframe/SKILL.md` and put the terms in the final report as a short section. Skip it for small fixes, wording changes, and routine work. When the user asks for `/reframe`, run the full version.
 
 ## Paths, tools, and models
 
@@ -25,7 +29,7 @@ For design work, read `poteto-mode` and the installed Principles that apply, suc
 - Model choices come from `.agents/rules/pstack-models.md` and its overrides, never from a skill's default slugs or `~/.cursor/rules/pstack-models.mdc`. Pick a level (`high`, `mid`, `low`) by the work, and an effort inside that level's range.
 - There are no cloud agents. Run every worker locally. Ignore `environment: "cloud"` and `cloud_base_branch`, and give a worker that needs isolation its own worktree.
 - Temporary output goes to the session scratchpad directory, not `/tmp`.
-- Only the skills in `.agents/skills/` exist. The skills that pstack bundles but this repository does not install (`arena`, `interrogate`, `swarm`, `show-me-your-work`, `figure-it-out`, and the rest) are unavailable. So are the upstream Cursor agent types `poteto-agent` and `comment-sicko` (its brief is vendored at `tool/pstack/upstream/agents/comment-sicko.md` for `no-comments`), Bugbot, Cursor Automations, Origin, Graphite, `poteto-mode/scripts/`, `control-ui`, `control-cli`, and Linear, Notion, Slack, Datadog, Sentry, or Databricks connectors. `create-skill`, `audit-skills`, and `check-plan` do not exist at the pinned upstream commit. Skip a step that needs one with one line, or use the replacement below.
+- Only the skills in `.agents/skills/` exist. The skills that pstack bundles but this repository does not install (`swarm`, `show-me-your-work`, `figure-it-out`, and the rest) are unavailable. So are the upstream Cursor agent types `poteto-agent` and `comment-sicko` (its brief is vendored at `tool/pstack/upstream/agents/comment-sicko.md` for `no-comments`), Bugbot, Cursor Automations, Origin, Graphite, `poteto-mode/scripts/`, `control-ui`, `control-cli`, and Linear, Notion, Slack, Datadog, Sentry, or Databricks connectors. `create-skill`, `audit-skills`, and `check-plan` do not exist at the pinned upstream commit. Skip a step that needs one with one line, or use the replacement below.
 
 | Upstream                                      | Replacement                                                                                                            |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -35,7 +39,7 @@ For design work, read `poteto-mode` and the installed Principles that apply, suc
 
 ## Stack
 
-DocBridge is a Rust CLI and a Cargo workspace. Read TypeScript, React, or Electron examples in a skill as their Rust equivalents. Commands and verification follow `docs/contributing/README.md`: use the `justfile` recipes, test first for logic changes, and run `just verify` before you report completion. A prototype is a throwaway script in the scratchpad, never inside `crates/`.
+DocBridge is a Rust CLI and a Cargo workspace. Read TypeScript, React, or Electron examples in a skill as their Rust equivalents. Commands and verification follow `docs/contributing/README.md`: use the `justfile` recipes, test first for logic changes (also where the `tdd` skill would let you skip the failing test), and run `just verify` before you report completion. A prototype is a throwaway script in the scratchpad, never inside `crates/`.
 
 ## Git and PRs
 

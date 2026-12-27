@@ -13,7 +13,6 @@ Vendored upstream content (MIT)
   part of the hashed upstream text.
 
 Repository-authored files (covered by this repository's LICENSE)
-  pstack.py, local_models.py, spawn_guard.py, their test_*.py files, overlays/poteto-mode.md,
-  overlays/no-comments.md
+  pstack.py, local_models.py, spawn_guard.py, their test_*.py files, overlays/*.md
   Origin: written by the repository owner for another, private project and adapted for DocBridge.
   The adaptation removed project-specific paths and text and translated the messages to English.
