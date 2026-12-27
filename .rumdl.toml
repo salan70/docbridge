@@ -1,28 +1,3 @@
 [global]
 disable = ["MD013", "MD024", "MD041", "MD048"]
-exclude = [
-  "crates/kokoronome/tests/fixtures/**",
-  ".agents/skills/architect/**",
-  ".agents/skills/arena/**",
-  ".agents/skills/benchmark-checklist/**",
-  ".agents/skills/blast-radius/**",
-  ".agents/skills/correct/**",
-  ".agents/skills/deslop/**",
-  ".agents/skills/how/**",
-  ".agents/skills/interrogate/**",
-  ".agents/skills/no-comments/**",
-  ".agents/skills/poteto-mode/**",
-  ".agents/skills/principle-boundary-discipline/**",
-  ".agents/skills/principle-encode-lessons-in-structure/**",
-  ".agents/skills/principle-fix-root-causes/**",
-  ".agents/skills/principle-guard-the-context-window/**",
-  ".agents/skills/principle-model-the-domain/**",
-  ".agents/skills/principle-subtract-before-you-add/**",
-  ".agents/skills/reframe/**",
-  ".agents/skills/tdd/**",
-  ".agents/skills/technical-writing/**",
-  ".agents/skills/unslop/**",
-  ".agents/skills/why/**",
-  "tool/pstack/upstream/agents/comment-sicko.md",
-  "tool/pstack/upstream/docs/harness/claude-code.md",
-]
+exclude = ["crates/kokoronome/tests/fixtures/**"]

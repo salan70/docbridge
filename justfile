@@ -93,12 +93,8 @@ verify: content-check format-check lint test validate skill-check hook-test
 hook-test:
     bash tool/test-pre-commit.sh
 
-# Check the agent tooling: the vendored skills against their pinned SHA-256
-# values, and the tests of the pstack scripts and agent hooks. Not part of
-# `verify`, because it needs python3; CI runs it.
+# Test the agent hooks. Not part of `verify`, because it needs python3; CI runs it.
 agent-check:
-    python3 tool/pstack/pstack.py status
-    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tool/pstack
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tool/hooks
 
 # Check Cargo.lock against the RustSec advisories. Needs network access.

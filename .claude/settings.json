@@ -1,25 +1,6 @@
 {
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "if [ -f \"$CLAUDE_PROJECT_DIR/tool/pstack/pstack.py\" ] && python3 -c '' >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/tool/pstack/pstack.py\" models show 2>/dev/null || true; fi"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
-      {
-        "matcher": "Agent|mcp__t3-code__delegate_task|mcp__t3_code_direct__delegate_task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "if [ -f \"$CLAUDE_PROJECT_DIR/tool/pstack/spawn_guard.py\" ] && python3 -c '' >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/tool/pstack/spawn_guard.py\"; fi"
-          }
-        ]
-      },
       {
         "matcher": "Bash",
         "hooks": [
