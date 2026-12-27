@@ -11,7 +11,7 @@ The `kokoronome` crate is the CLI and its library. The unpublished `xtask` crate
 Only `main.rs` touches stdin, the terminal, and process exit. The library returns text and an exit code.
 Clippy rejects `print!` and `std::process::exit` in the library, but not `std::io::stdout().write_all`, so check for that in review.
 
-To add a command, update the `Command` enum, the parser, and `HELP` in `cli.rs`, and the Commands guide.
+To add a command, update the `Invocation` enum, the parser, and `HELP` in `cli.rs`, and the Commands guide.
 
 <!-- @code crates/kokoronome/src/config.rs -->
 <!-- @code crates/kokoronome/src/project.rs -->
