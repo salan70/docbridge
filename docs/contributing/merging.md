@@ -7,13 +7,13 @@ A coding agent may merge a pull request that meets every condition below. If one
 1. The author has write access, and the branch is in this repository, not in a fork.
 2. `just merge-class <head>` prints `agent`.
 3. `ci` passed on the head commit, which contains the current `main`.
-4. An agent that did not write the change [reviewed](README.md#review-before-merge) that commit, and no P0 or P1 is open. After a later commit, the same reviewer checks the new head.
-5. The change stays within what the owner or an issue asked for.
+4. An agent that did not write the change [reviewed](README.md#review-before-merge) that commit, and no P0 or P1 is open. After a later commit, the same reviewer checks the new head, unless the commit only merges `main` without a conflict.
+5. The change stays within what the owner asked for, in person or in an issue that the owner accepted.
 
-Record the class, the reviewed commit, and the review result in the pull request. Then merge that exact commit:
+Record the class, the reviewed commit, and the review result in the pull request. Then merge the exact head that you checked:
 
 ```sh
-gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f merge_method=merge -f sha=<reviewed commit>
+gh api -X PUT repos/{owner}/{repo}/pulls/<number>/merge -f merge_method=merge -f sha=<head>
 ```
 
 If `main` moved, merge it into the branch and check the conditions again.
