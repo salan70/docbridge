@@ -379,7 +379,9 @@ fn proposed<'a>(file: &'a str, skipped: &[paths::Skipped], root: bool) -> &'a st
         })
         .unwrap_or(file)
 }
-pub fn init(root: &Path, options: &InitOptions) -> Outcome {
+/// Plans the installation once and applies that plan. Without `yes`, `confirm`
+/// sees the plan first and decides whether to apply it.
+pub fn init(root: &Path, options: &InitOptions, confirm: &mut dyn FnMut(&str) -> bool) -> Outcome {
     outcome((|| {
         let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
         let found = paths::walk(&root, &|_| true)?;
@@ -524,9 +526,9 @@ pub fn init(root: &Path, options: &InitOptions) -> Outcome {
                 changes.push(leftover);
             }
         }
-        if options.dry_run || !options.yes {
-            report.push_str("Inspection only; no changes. Pass --yes to apply.\n");
-            return Ok(report);
+        let inspection = format!("{report}Inspection only; no changes. Pass --yes to apply.\n");
+        if options.dry_run || !(options.yes || confirm(&inspection)) {
+            return Ok(inspection);
         }
         let steps: Vec<_> = changes.into_iter().map(Step::File).collect();
         apply(&root, &steps)?;

@@ -1,10 +1,13 @@
 use kokoronome::lifecycle::*;
 use serde_json::{json, Value};
-use std::fs;
+use std::{fs, path::Path};
 use tempfile::TempDir;
 // These tests call the library, so a bare temporary directory is enough.
 fn root() -> TempDir {
     tempfile::tempdir().unwrap()
+}
+fn init(root: &Path, options: &InitOptions) -> Outcome {
+    kokoronome::lifecycle::init(root, options, &mut |_| false)
 }
 fn initialized() -> TempDir {
     let temp = root();
@@ -1521,6 +1524,43 @@ fn skill_locations_default_agents_and_optional_claude() {
     let agents = fs::read(q.join(".agents/skills/kokoronome/SKILL.md")).unwrap();
     let claude = fs::read(q.join(".claude/skills/kokoronome/SKILL.md")).unwrap();
     assert_eq!(agents, claude);
+}
+#[test]
+fn init_writes_the_confirmed_plan_or_nothing() {
+    let run = |during: &dyn Fn(&Path)| {
+        let temp = root();
+        let p = temp.path();
+        fs::create_dir(p.join("src")).unwrap();
+        fs::write(p.join("src/a.rs"), "fn a() {}\n").unwrap();
+        let invocation = kokoronome::cli::Invocation::parse(&["init".into()], p).unwrap();
+        let mut shown = String::new();
+        let result = kokoronome::cli::dispatch_with_confirmation(invocation, "", |plan| {
+            shown = plan.into();
+            during(p);
+            true
+        });
+        (temp, shown, result)
+    };
+
+    let (temp, shown, result) = run(&|p| {
+        fs::create_dir(p.join("other")).unwrap();
+        fs::write(p.join("other/b.py"), "pass\n").unwrap();
+    });
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let written = fs::read_to_string(temp.path().join("kokoronome.config.json")).unwrap();
+    assert!(
+        shown.contains(&written),
+        "shown:\n{shown}\nwritten:\n{written}"
+    );
+
+    let (temp, _, result) = run(&|p| fs::write(p.join("kokoronome.config.json"), "{}").unwrap());
+    assert_eq!(result.exit_code, 1);
+    assert!(result.stderr.contains("plan is stale"), "{}", result.stderr);
+    assert_eq!(
+        fs::read_to_string(temp.path().join("kokoronome.config.json")).unwrap(),
+        "{}"
+    );
+    assert!(!temp.path().join(".agents").exists());
 }
 #[test]
 fn declined_confirmation_leaves_project_byte_identical() {
