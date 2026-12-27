@@ -101,6 +101,18 @@ agent-check:
 audit:
     nix shell --inputs-from . nixpkgs#cargo-audit -c cargo-audit audit
 
+# Print whether an agent may merge a commit, with the command from `main`; see docs/contributing/merging.md.
+merge-class HEAD:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    git fetch --quiet origin main
+    head="$(git rev-parse --verify --end-of-options {{ quote(HEAD + '^{commit}') }})"
+    main="$(mktemp -d)"
+    trap 'git worktree remove --force "$main"' EXIT
+    git worktree add --quiet --detach "$main" origin/main
+    cd "$main"
+    cargo run --quiet --locked -p xtask --target-dir {{ quote(justfile_directory() / target_dir / "merge-class") }} -- merge-class origin/main "$head"
+
 # Check a commit message file, as the commit-msg hook does.
 [private]
 commit-message FILE:

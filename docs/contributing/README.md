@@ -77,7 +77,7 @@ Leave out unlikely inputs and design improvements outside the change.
 | P2       | A defect that needs rare conditions or has little effect | Fix or note it |
 | nit      | A preference that does not affect behavior               | Optional       |
 
-The author verifies each fix and records the result in the PR. There is no second review, and a human still approves the merge.
+The author verifies each fix and records the result in the PR. If an agent will merge the PR, the reviewer also checks the final commit; [Merging](merging.md) lists every condition.
 
 ## Documentation
 
