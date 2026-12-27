@@ -13,7 +13,7 @@ import json
 import sys
 
 DELEGATE_TOOLS = ('mcp__t3-code__delegate_task', 'mcp__t3_code_direct__delegate_task')
-EFFORT_KEYS = ('effort', 'reasoningEffort', 'thinking', 'variant', 'thinking_level', 'thought_level')
+EFFORT_KEYS = ('effort', 'reasoningEffort', 'thinking', 'variant', 'thinking_level')
 RULE = '.agents/rules/pstack-models.md'
 
 
