@@ -1,8 +1,6 @@
 # pstack in this repository
 
-pstack is not the default for everyday work. Read `.agents/skills/poteto-mode/SKILL.md`, including its project overrides, only for high-risk work or when the user asks for pstack, and then choose the relevant Playbook and Principles. Read only the skills the task needs. The light [reframe](#reframe-default) is the one exception.
-
-High-risk work is a defect whose cause one investigation did not find, compatibility of a public contract, the design work below, or work split across several agents.
+For a multi-step task, read `.agents/skills/poteto-mode/SKILL.md`, including its project overrides, to choose the relevant Playbook and Principles. Read only the skills the task needs. Skip it for a pure question you can answer from context, a small wording fix, a change to one file, a pure investigation, or when the user opts out.
 
 The pstack skills in `.agents/skills/` are a curated subset of Cursor's pstack plugin, vendored verbatim and pinned by `tool/pstack/manifest.json`. See [pstack assets](../../docs/contributing/README.md#pstack-assets) for how to sync and update them.
 
@@ -71,5 +69,5 @@ Every request resends the whole thread, so cost follows thread length times the 
 - A small change runs in the main agent while the thread is short.
 - Implementation delegates follow the `implement` line of `pstack-models.md`.
 - An implementer owns one unit: investigation, the change, and its verification. It may hand location searches and long verification to a `low` subagent. Nesting stops there: one level, `low` only.
-- A delegated review reports severities (P0, P1, P2, nit). Bundle the fixes into one round, and recheck only P0 and P1 findings.
+- A delegated review reports severities (P0, P1, P2, nit). Bundle the fixes into one round, and recheck only P0 and P1 findings. The review before merge has no recheck; its author verifies the fixes.
 - When the user asks a side question in a long thread, answer it, then say in one line that a new thread is cheaper for such questions.

@@ -10,7 +10,9 @@ in the shared quality gate. `just doctor` confirms that the required tools are
 visible.
 
 Entering the shell sets `core.hooksPath` to `.githooks` when it is unset, so the
-Git hooks also run in a fresh clone or container. Without Nix, run `just setup`.
+Git hooks also run in a fresh clone or container. A clone that has its own hooks
+in `.git/hooks` keeps them. Without Nix, run `just setup`; the hooks then use the
+tools on your `PATH`.
 
 - `pre-commit` runs only fast read-only checks and never modifies files.
   `just content-check` looks for credentials and unresolved merge conflicts in
@@ -23,7 +25,8 @@ Without Nix, `flake.nix` is the authoritative tool list; install all of its
 packages yourself. The repository does not maintain a second set of unpinned
 setup instructions.
 
-Coding agents read `AGENTS.md`. This repository keeps its canonical skills,
+Coding agents read `AGENTS.md`. `CLAUDE.md` only imports it, because Claude Code
+project threads do not load `AGENTS.md` by themselves. This repository keeps its canonical skills,
 `docbridge` and `git-workflow`, in `.agents/skills/`.
 `.claude/skills` is a symlink to `../.agents/skills`; Windows may check it out as a plain file.
 `init` resolves such in-project ancestor links, so `--claude` writes the same
@@ -33,6 +36,32 @@ After changing the distributable skill embedded in
 `crates/docbridge/src/lifecycle.rs`, regenerate the canonical copy with
 `cargo run -p docbridge -- init --force --yes`. Keep skill bodies tool-neutral.
 `just skill-check` fails when the canonical copy has drifted.
+
+### Cloud sessions
+
+Claude Code cloud sessions and project threads use the same Nix shell. The image
+has Nix but not `just`, so prefix commands with `nix develop -c`. The default
+network access is enough for the shell, crates, and `just audit`.
+
+Give the cloud environment this setup script. It downloads the toolchain and
+crates and turns on the Git hooks; Claude Code caches the result, so later
+sessions skip the download:
+
+```sh
+export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+if [ -f docbridge/flake.nix ]; then
+  (cd docbridge && nix develop -c cargo fetch --locked) || echo "docbridge setup failed" >&2
+fi
+```
+
+- A project thread loads `CLAUDE.md`, which imports `AGENTS.md`, but does not run
+  the hooks in `.claude/settings.json`. The command guard does not protect it, so
+  follow the rules in `AGENTS.md` without that reminder. The Git hooks still run.
+- Print the model overrides with `python3 tool/pstack/pstack.py models show`
+  before the first delegation.
+- The container is temporary. Push the branch before you stop.
+- `gh pr` and `gh issue` do not work through the GitHub proxy; use `gh api`.
+- macOS and Windows behavior is checked by the native CI jobs, not in the session.
 
 ## Issues
 
