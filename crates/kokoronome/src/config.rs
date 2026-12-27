@@ -13,13 +13,13 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Include {
     pub code: Code,
-    pub docs: Vec<String>,
+    pub docs: Vec<PathPattern>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Code {
-    pub paths: Vec<String>,
+    pub paths: Vec<PathPattern>,
     pub extensions: Vec<String>,
 }
 
@@ -27,7 +27,7 @@ pub struct Code {
 #[serde(deny_unknown_fields)]
 pub struct Exclude {
     #[serde(default)]
-    pub code: Vec<String>,
+    pub code: Vec<PathPattern>,
 }
 
 impl Config {
@@ -41,16 +41,6 @@ impl Config {
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
         let config: Self =
             serde_json::from_str(text).map_err(|e| format!("invalid configuration: {e}"))?;
-        for path in config
-            .include
-            .code
-            .paths
-            .iter()
-            .chain(&config.include.docs)
-            .chain(&config.exclude.code)
-        {
-            validate_path(path, true)?;
-        }
         for ext in &config.include.code.extensions {
             if !ext.starts_with('.')
                 || ext.len() < 2
@@ -65,37 +55,78 @@ impl Config {
     }
 }
 
-/// Discovery accepts directory roots and the deliberately small `*` / `**` grammar.
-pub fn validate_path(path: &str, discovery: bool) -> Result<(), String> {
-    let invalid = || Err(format!("invalid managed path: {path:?}"));
-    if path.is_empty()
-        || path.starts_with('/')
-        || path
-            .chars()
-            .any(|c| matches!(c, '\\' | '#' | '\0' | '\n' | '\r'))
+/// Checks a root-relative path that names one file or directory.
+pub fn validate_path(path: &str) -> Result<(), String> {
+    if has_managed_shape(path) && !path.contains('*') {
+        Ok(())
+    } else {
+        Err(invalid_path(path))
+    }
+}
+
+/// A validated pattern: `.` for the root, or a path in which `*` matches within
+/// one segment and a `**` segment matches any number of them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct PathPattern(String);
+
+impl TryFrom<String> for PathPattern {
+    type Error = String;
+
+    fn try_from(pattern: String) -> Result<Self, String> {
+        let supported = |segment: &str| {
+            !segment.contains(['?', '[', ']', '{', '}'])
+                && (segment == "**" || !segment.contains("**"))
+        };
+        if pattern == "." || (has_managed_shape(&pattern) && pattern.split('/').all(supported)) {
+            Ok(Self(pattern))
+        } else {
+            Err(invalid_path(&pattern))
+        }
+    }
+}
+
+impl PathPattern {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Whether the pattern itself matches `path`. `.` matches every path.
+    pub fn matches(&self, path: &str) -> bool {
+        self.0 == "." || glob_matches(&self.0, path)
+    }
+
+    /// Whether the pattern names `path` or a directory above it.
+    pub(crate) fn covers(&self, path: &str) -> bool {
+        self.matches(path)
+            || path
+                .match_indices('/')
+                .any(|(i, _)| glob_matches(&self.0, &path[..i]))
+    }
+
+    /// Whether the pattern may cover something at or below `directory`.
+    pub(crate) fn may_contain(&self, directory: &str) -> bool {
+        self.covers(directory)
+            || self
+                .0
+                .match_indices('/')
+                .any(|(end, _)| glob_matches(&self.0[..end], directory))
+    }
+}
+
+fn invalid_path(path: &str) -> String {
+    format!("invalid managed path: {path:?}")
+}
+
+/// The rules that paths and patterns share.
+fn has_managed_shape(path: &str) -> bool {
+    let forbidden = path.contains(['\\', '#', '\0', '\n', '\r'])
         || (cfg!(windows) && path.contains(':'))
-        || has_drive_prefix(path)
-    {
-        return invalid();
-    }
-    if discovery && path == "." {
-        return Ok(());
-    }
-    for segment in path.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." || segment == ".git" {
-            return invalid();
-        }
-        if !discovery && segment.contains('*') {
-            return invalid();
-        }
-        if discovery
-            && (segment.contains(['?', '[', ']', '{', '}'])
-                || (segment.contains("**") && segment != "**"))
-        {
-            return invalid();
-        }
-    }
-    Ok(())
+        || has_drive_prefix(path);
+    !forbidden
+        && path
+            .split('/')
+            .all(|segment| !matches!(segment, "" | "." | ".." | ".git"))
 }
 
 /// Windows drive prefixes (`C:/x`, `C:foo`) are rejected on every platform.
@@ -104,7 +135,7 @@ fn has_drive_prefix(path: &str) -> bool {
     b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':'
 }
 
-pub fn glob_matches(pattern: &str, path: &str) -> bool {
+fn glob_matches(pattern: &str, path: &str) -> bool {
     fn segment(pattern: &str, value: &str) -> bool {
         let p = pattern.as_bytes();
         let v = value.as_bytes();
@@ -145,21 +176,4 @@ pub fn glob_matches(pattern: &str, path: &str) -> bool {
         }
     }
     matched[patterns.len()][parts.len()]
-}
-
-pub(crate) fn in_scope(pattern: &str, path: &str) -> bool {
-    pattern == "."
-        || glob_matches(pattern, path)
-        || path
-            .match_indices('/')
-            .any(|(i, _)| glob_matches(pattern, &path[..i]))
-}
-
-pub(crate) fn may_contain(pattern: &str, directory: &str) -> bool {
-    if in_scope(pattern, directory) {
-        return true;
-    }
-    pattern
-        .match_indices('/')
-        .any(|(end, _)| glob_matches(&pattern[..end], directory))
 }

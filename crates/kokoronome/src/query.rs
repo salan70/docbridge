@@ -1,9 +1,10 @@
 use crate::{
-    config,
+    config::{self, PathPattern},
     output::{
         ContentBlock, ContentReference, DiagnosticCode, Edge, Graph, Node, NodeKind,
         QueryDiagnostic, Region,
     },
+    paths::under,
     project::{line_at, slug, unmanaged_reasons, Project, Unmanaged},
 };
 use std::{
@@ -53,7 +54,11 @@ fn normalize_selector(root: &Path, input: &str) -> Result<String, String> {
     } else {
         relative.replace(std::path::MAIN_SEPARATOR, "/")
     };
-    config::validate_path(&relative, relative.contains('*') || relative == ".")?;
+    if relative == "." || relative.contains('*') {
+        PathPattern::try_from(relative.clone())?;
+    } else {
+        config::validate_path(&relative)?;
+    }
     if relative != "." {
         let prefix = relative
             .split('/')
@@ -138,18 +143,24 @@ fn resolve_selectors(
             Some(stripped) if directory(&project.root, stripped) => stripped,
             _ => path,
         };
-        if let Err(e) = config::validate_path(
-            path,
-            path.contains('*') || (path == "." && Path::new(input).is_absolute()),
-        ) {
-            diagnostics.push(QueryDiagnostic::new(
-                DiagnosticCode::Selector,
-                path,
-                None,
-                e,
-            ));
-            continue;
-        }
+        // Only an absolute selector may name the root itself.
+        let pattern = if path.contains('*') || (path == "." && Path::new(input).is_absolute()) {
+            PathPattern::try_from(path.to_owned()).map(Some)
+        } else {
+            config::validate_path(path).map(|()| None)
+        };
+        let pattern = match pattern {
+            Ok(pattern) => pattern,
+            Err(e) => {
+                diagnostics.push(QueryDiagnostic::new(
+                    DiagnosticCode::Selector,
+                    path,
+                    None,
+                    e,
+                ));
+                continue;
+            }
+        };
         if let Some(fragment) = section {
             if path.contains('*') {
                 diagnostics.push(QueryDiagnostic::new(
@@ -181,50 +192,24 @@ fn resolve_selectors(
             } else {
                 selection.nodes.insert(selector.to_owned());
             }
-        } else if path.contains('*') {
-            selection.files.extend(
-                project
-                    .files
-                    .keys()
-                    .filter(|f| config::glob_matches(path, f))
-                    .cloned(),
-            );
-            selection.nodes.extend(
-                project
-                    .nodes
-                    .values()
-                    .filter(|n| eligible(n) && config::glob_matches(path, &n.path))
-                    .map(|n| n.id.clone()),
-            );
-        } else if project.files.contains_key(path) {
-            selection.files.insert(path.to_string());
-            selection.nodes.extend(
-                project
-                    .nodes
-                    .values()
-                    .filter(|n| eligible(n) && n.path == path)
-                    .map(|n| n.id.clone()),
-            );
-        } else if path == "." || directory(&project.root, path) {
-            let recursive = if path == "." {
-                "**".to_owned()
-            } else {
-                format!("{path}/**")
-            };
-            selection.files.extend(
-                project
-                    .files
-                    .keys()
-                    .filter(|f| config::glob_matches(&recursive, f))
-                    .cloned(),
-            );
-            selection.nodes.extend(
-                project
-                    .nodes
-                    .values()
-                    .filter(|n| eligible(n) && config::glob_matches(&recursive, &n.path))
-                    .map(|n| n.id.clone()),
-            );
+            continue;
+        }
+        let is_directory = pattern.is_none()
+            && !project.files.contains_key(path)
+            && directory(&project.root, path);
+        let names = |file: &str| match &pattern {
+            Some(pattern) => pattern.matches(file),
+            None if is_directory => under(file, path),
+            None => file == path,
+        };
+        if pattern.is_some() || is_directory || project.files.contains_key(path) {
+            let files = project.files.keys().filter(|f| names(f));
+            selection.files.extend(files.cloned());
+            let nodes = project
+                .nodes
+                .values()
+                .filter(|n| eligible(n) && names(&n.path));
+            selection.nodes.extend(nodes.map(|n| n.id.clone()));
         } else if !ignore_unmanaged || project.manages(path) {
             diagnostics.push(QueryDiagnostic::new(
                 DiagnosticCode::Selector,

@@ -1,4 +1,7 @@
-use crate::{output::DiagnosticCode, paths};
+use crate::{
+    output::DiagnosticCode,
+    paths::{self, under},
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -44,7 +47,7 @@ fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 fn relative(path: &str) -> Result<(), String> {
-    crate::config::validate_path(path, false)
+    crate::config::validate_path(path)
 }
 /// A fixed list of common source-file extensions init proposes as code.
 /// Discovery reads matching files as text for link targets; there is no
@@ -614,10 +617,6 @@ impl fmt::Display for RemovalPlan {
 pub fn uninstall_guidance() -> &'static str {
     "The CLI is not removed. Remove it the way it was installed: downloaded executable: delete the file; Nix: inspect nix profile list, then nix profile remove <verified-entry>; cargo install: cargo uninstall kokoronome.\n"
 }
-fn under(path: &str, dir: &str) -> bool {
-    path.strip_prefix(dir)
-        .is_some_and(|rest| rest.starts_with('/'))
-}
 pub fn plan_deinit(root: &Path) -> Result<RemovalPlan, String> {
     let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
     let dirs = effective_dirs(&root, SKILL_DIRS)?;
@@ -658,18 +657,14 @@ pub fn plan_deinit(root: &Path) -> Result<RemovalPlan, String> {
         None
     };
     let in_docs = |p: &str| {
-        config.as_ref().is_some_and(|c| {
-            c.include
-                .docs
-                .iter()
-                .any(|s| crate::config::may_contain(s, p))
-        })
+        config
+            .as_ref()
+            .is_some_and(|c| c.include.docs.iter().any(|s| s.may_contain(p)))
     };
     let found = paths::walk(&plan.root, &|p| {
-        dirs.iter().any(|s| crate::config::may_contain(s, p))
-            || reference_patterns()
-                .iter()
-                .any(|s| crate::config::may_contain(s, p))
+        let overlaps = |s: &str| s == p || under(p, s) || under(s, p);
+        dirs.iter().any(|s| overlaps(s))
+            || reference_paths().iter().any(|s| overlaps(s))
             || in_docs(p)
     })?;
     for paths::Skipped { path, code, reason } in found.skipped {
@@ -781,15 +776,12 @@ pub fn plan_deinit(root: &Path) -> Result<RemovalPlan, String> {
             continue;
         }
         let selected = file.ends_with(".md")
-            && config.as_ref().is_some_and(|c| {
-                c.include
-                    .docs
-                    .iter()
-                    .any(|p| crate::config::in_scope(p, &file))
-            });
-        let ref_candidate = reference_patterns()
+            && config
+                .as_ref()
+                .is_some_and(|c| c.include.docs.iter().any(|p| p.covers(&file)));
+        let ref_candidate = reference_paths()
             .iter()
-            .any(|p| crate::config::in_scope(p, &file));
+            .any(|p| *p == file || under(&file, p));
         if !selected && !ref_candidate {
             continue;
         }
@@ -908,7 +900,7 @@ pub fn apply_deinit(plan: &RemovalPlan) -> Outcome {
         code: 1,
     }
 }
-fn reference_patterns() -> &'static [&'static str] {
+fn reference_paths() -> &'static [&'static str] {
     &[
         ".github",
         ".gitlab-ci.yml",

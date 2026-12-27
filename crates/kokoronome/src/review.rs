@@ -202,7 +202,7 @@ fn load_projects(
     let data = blobs(root, &ids)?;
     for (path, id, docs, old) in managed {
         let read = |id: &str| {
-            config::validate_path(path, false)?;
+            config::validate_path(path)?;
             let bytes = data
                 .get(id)
                 .ok_or_else(|| format!("missing or unsafe Git blob: {path}"))?;

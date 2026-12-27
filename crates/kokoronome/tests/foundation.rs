@@ -1,8 +1,12 @@
-use kokoronome::config::{glob_matches, validate_path};
+use kokoronome::config::{validate_path, PathPattern};
+
+fn pattern(pattern: &str) -> Result<PathPattern, String> {
+    PathPattern::try_from(pattern.to_owned())
+}
 
 #[test]
 fn globs_are_segment_local_recursive_and_case_sensitive() {
-    for (pattern, path, expected) in [
+    for (spelled, path, expected) in [
         ("src/*.rs", "src/a.rs", true),
         ("src/*.rs", "src/nested/a.rs", false),
         ("**/*.rs", "a.rs", true),
@@ -13,7 +17,8 @@ fn globs_are_segment_local_recursive_and_case_sensitive() {
         ("packages/*/src", "packages/a/src", true),
         ("src/a*b*c.rs", "src/axbyc.rs", true),
     ] {
-        assert_eq!(glob_matches(pattern, path), expected, "{pattern}: {path}");
+        let matched = pattern(spelled).unwrap().matches(path);
+        assert_eq!(matched, expected, "{spelled}: {path}");
     }
 }
 
@@ -32,12 +37,12 @@ fn paths_reject_escape_and_legacy_symbols_but_allow_spaces_and_discovery_dot() {
         "src/.git/a",
         "a\0b",
     ] {
-        assert!(validate_path(path, false).is_err(), "{path:?}");
+        assert!(validate_path(path).is_err(), "{path:?}");
     }
-    assert!(validate_path("src/internal space.rs", false).is_ok());
-    assert!(validate_path(".", true).is_ok());
-    assert!(validate_path(".", false).is_err());
+    assert!(validate_path("src/internal space.rs").is_ok());
+    assert!(pattern(".").is_ok());
+    assert!(validate_path(".").is_err());
     for path in ["src/[ab]", "src/a?", "src/{a,b}", "src/a**b"] {
-        assert!(validate_path(path, true).is_err());
+        assert!(pattern(path).is_err());
     }
 }
