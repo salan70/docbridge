@@ -6,6 +6,7 @@ use std::{
     fs,
     io::Write,
     process::{Command, Output, Stdio},
+    time::{Duration, Instant},
 };
 
 /// Runs the binary with `input` piped to standard input and parses its
@@ -278,6 +279,32 @@ fn content_is_merged_without_losing_section_references_or_crlf() {
     assert!(s.contains("Contents\n"));
     assert!(s.contains(md));
     assert!(s.contains("already present"));
+}
+
+#[test]
+fn help_does_not_wait_for_stdin() {
+    let p = project();
+    for command in ["links", "unlinked"] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kokoronome"))
+            .current_dir(&*p)
+            .args([command, "--stdin", "--help"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Standard input stays open, as it does on a terminal.
+        let stdin = child.stdin.take();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let exited = child.try_wait().unwrap().is_some();
+        drop(stdin);
+        let output = child.wait_with_output().unwrap();
+        assert!(exited, "{command} --stdin --help waited for input");
+        assert_eq!(output.status.code(), Some(0), "{command}");
+        assert_eq!(output.stdout, p.run(&["--help"]).stdout, "{command}");
+    }
 }
 
 #[test]

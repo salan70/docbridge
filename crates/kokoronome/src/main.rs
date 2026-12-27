@@ -17,7 +17,7 @@ fn main() {
         }
     };
     let mut stdin = String::new();
-    if invocation.stdin {
+    if invocation.reads_stdin() {
         if let Err(e) = std::io::stdin().read_to_string(&mut stdin) {
             eprintln!("stdin: {e}");
             std::process::exit(1);

@@ -1,24 +1,26 @@
 use crate::{
-    cli::{Command, Invocation, Response},
+    cli::{success, Response},
     lifecycle::{self, InitOptions, Outcome},
 };
+use std::path::{Path, PathBuf};
 
 const INIT_USAGE: &str =
     "Usage: kokoronome init [--root <directory>] [--dry-run] [--yes] [--force] [--claude]\n";
 const DEINIT_USAGE: &str = "Usage: kokoronome deinit [--dry-run]\n";
 
-pub(crate) fn dispatch(invocation: Invocation, confirm: &mut dyn FnMut(&str) -> bool) -> Response {
-    if invocation.command == Command::Init {
-        return initialize(invocation, confirm);
-    }
-    let args: Vec<_> = invocation.extra_args.iter().map(String::as_str).collect();
+pub(crate) fn deinitialize(
+    root: &Path,
+    args: &[String],
+    confirm: &mut dyn FnMut(&str) -> bool,
+) -> Response {
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
     let dry_run = match args.as_slice() {
         [] => false,
         ["--dry-run"] => true,
         ["--help" | "-h"] => return success(DEINIT_USAGE.into()),
         _ => return failure(DEINIT_USAGE),
     };
-    let plan = match lifecycle::plan_deinit(&invocation.root) {
+    let plan = match lifecycle::plan_deinit(root) {
         Ok(plan) => plan,
         Err(error) => return result_error(error),
     };
@@ -36,9 +38,13 @@ pub(crate) fn dispatch(invocation: Invocation, confirm: &mut dyn FnMut(&str) -> 
     response(lifecycle::apply_deinit(&plan))
 }
 
-fn initialize(mut invocation: Invocation, confirm: &mut dyn FnMut(&str) -> bool) -> Response {
+pub(crate) fn initialize(
+    mut root: PathBuf,
+    args: &[String],
+    confirm: &mut dyn FnMut(&str) -> bool,
+) -> Response {
     let mut options = InitOptions::default();
-    let mut args = invocation.extra_args.iter();
+    let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--dry-run" => options.dry_run = true,
@@ -47,20 +53,15 @@ fn initialize(mut invocation: Invocation, confirm: &mut dyn FnMut(&str) -> bool)
             "--claude" => options.claude = true,
             "--help" | "-h" => return success(INIT_USAGE.into()),
             "--root" => {
-                let Some(root) = args.next().filter(|root| !root.starts_with('-')) else {
+                let Some(directory) = args.next().filter(|arg| !arg.starts_with('-')) else {
                     return failure(INIT_USAGE);
                 };
-                invocation.root = invocation.root.join(root);
+                root = root.join(directory);
             }
             _ => return failure(INIT_USAGE),
         }
     }
-    let inspected = lifecycle::init(&invocation.root, &options);
-    if inspected.code != 0 || options.dry_run || options.yes || !confirm(&inspected.stdout) {
-        return response(inspected);
-    }
-    options.yes = true;
-    response(lifecycle::init(&invocation.root, &options))
+    response(lifecycle::init(&root, &options, confirm))
 }
 
 fn response(outcome: Outcome) -> Response {
@@ -72,14 +73,6 @@ fn response(outcome: Outcome) -> Response {
         stdout: outcome.stdout,
         stderr,
         exit_code: outcome.code,
-    }
-}
-
-fn success(stdout: String) -> Response {
-    Response {
-        stdout,
-        stderr: String::new(),
-        exit_code: 0,
     }
 }
 

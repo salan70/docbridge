@@ -12,32 +12,53 @@ use std::{
 
 pub const HELP: &str = "Kokoronome\n\nCommands:\n  validate  Validate configuration and Markdown links\n  links     Retrieve direct file/section links\n  review    Show unchanged sections linked to changed code\n  unlinked  List uncovered code and Markdown regions\n  init      Initialize project assets\n  deinit    Remove project assets safely\n  docs      Read embedded guides\n  help      Show this help or a command's help\n\nRead commands: --json --root <directory>\nlinks: [selectors ...] --stdin --include-content --sections --ignore-unmanaged\nreview: (--staged | --base <revision>) [--include-content]\nunlinked: [selectors ...] --stdin --ignore-unmanaged\n--version prints the installed version.\n";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    Validate,
-    Links,
-    Unlinked,
-    Review,
-    Init,
-    Deinit,
-    Docs,
+/// A parsed command line. Each command carries only the options it accepts.
+#[derive(Debug, Clone)]
+pub enum Invocation {
+    Validate(ReadOptions),
+    Links {
+        read: ReadOptions,
+        selection: Selection,
+        include_content: bool,
+        sections: bool,
+    },
+    Unlinked {
+        read: ReadOptions,
+        selection: Selection,
+    },
+    Review {
+        read: ReadOptions,
+        source: ReviewSource,
+        include_content: bool,
+    },
+    /// `init`, `deinit`, and `docs` parse their own arguments when they run.
+    Init {
+        root: PathBuf,
+        args: Vec<String>,
+    },
+    Deinit {
+        root: PathBuf,
+        args: Vec<String>,
+    },
+    Docs {
+        args: Vec<String>,
+    },
     Help,
     Version,
 }
 
+/// Options that every read command accepts.
 #[derive(Debug, Clone)]
-pub struct Invocation {
-    pub command: Command,
+pub struct ReadOptions {
     pub root: PathBuf,
     pub json: bool,
-    pub include_content: bool,
-    pub ignore_unmanaged: bool,
-    pub stdin: bool,
-    pub sections: bool,
-    pub review_source: Option<ReviewSource>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Selection {
     pub selectors: Vec<String>,
-    /// Additional command owners parse these arguments in their own public handler.
-    pub extra_args: Vec<String>,
+    pub stdin: bool,
+    pub ignore_unmanaged: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -62,13 +83,7 @@ impl Invocation {
                 } else if args.first().is_some_and(|s| s == "review") {
                     serialize(&crate::review::Report::failed(diagnostics))
                 } else {
-                    serialize(&Graph {
-                        nodes: Vec::new(),
-                        edges: Vec::new(),
-                        diagnostics,
-                        complete: false,
-                        contents: None,
-                    })
+                    serialize(&failed_graph(diagnostics))
                 };
             }
             response
@@ -96,192 +111,252 @@ impl Invocation {
             rewritten.extend(args.iter().skip(2).cloned());
             return Self::parse_inner(&rewritten, cwd);
         }
-        let command = match args.first().map(String::as_str) {
-            None | Some("--help" | "-h") => Command::Help,
-            Some("--version" | "-V") => Command::Version,
-            Some("validate") => Command::Validate,
-            Some("links") => Command::Links,
-            Some("unlinked") => Command::Unlinked,
-            Some("review") => Command::Review,
-            Some("init") => Command::Init,
-            Some("deinit") => Command::Deinit,
-            Some("docs") => Command::Docs,
-            Some(other) => return Err(failure(3, format!("unknown command: {other}"))),
+        let Some((command, rest)) = args.split_first() else {
+            return Ok(Self::Help);
         };
-        let mut invocation = Self {
-            command,
-            root: cwd.to_path_buf(),
-            json: false,
-            include_content: false,
-            ignore_unmanaged: false,
-            stdin: false,
-            sections: false,
-            review_source: None,
-            selectors: Vec::new(),
-            extra_args: Vec::new(),
+        let root = cwd.to_path_buf();
+        let parsed = match command.as_str() {
+            "--help" | "-h" => parse_read(rest, cwd, None, |_, _| Ok(false))?.map(|_| Self::Help),
+            "--version" | "-V" => {
+                parse_read(rest, cwd, None, |_, _| Ok(false))?.map(|_| Self::Version)
+            }
+            "validate" => parse_read(rest, cwd, None, |_, _| Ok(false))?.map(Self::Validate),
+            "links" => {
+                let mut selection = Selection::default();
+                let mut include_content = false;
+                let mut sections = false;
+                parse_read(rest, cwd, Some(&mut selection), |arg, _| {
+                    match arg {
+                        "--include-content" => include_content = true,
+                        "--sections" => sections = true,
+                        _ => return Ok(false),
+                    }
+                    Ok(true)
+                })?
+                .map(|read| Self::Links {
+                    read,
+                    selection,
+                    include_content,
+                    sections,
+                })
+            }
+            "unlinked" => {
+                let mut selection = Selection::default();
+                parse_read(rest, cwd, Some(&mut selection), |_, _| Ok(false))?
+                    .map(|read| Self::Unlinked { read, selection })
+            }
+            "review" => parse_review(rest, cwd)?,
+            "init" => Some(Self::Init {
+                root,
+                args: rest.to_vec(),
+            }),
+            "deinit" => Some(Self::Deinit {
+                root,
+                args: rest.to_vec(),
+            }),
+            "docs" => Some(Self::Docs {
+                args: rest.to_vec(),
+            }),
+            other => return Err(failure(3, format!("unknown command: {other}"))),
         };
-        if matches!(
-            invocation.command,
-            Command::Init | Command::Deinit | Command::Docs
-        ) {
-            invocation.extra_args = args[1..].to_vec();
-            return Ok(invocation);
+        Ok(parsed.unwrap_or(Self::Help))
+    }
+
+    pub fn reads_stdin(&self) -> bool {
+        match self {
+            Self::Links { selection, .. } | Self::Unlinked { selection, .. } => selection.stdin,
+            Self::Validate(_)
+            | Self::Review { .. }
+            | Self::Init { .. }
+            | Self::Deinit { .. }
+            | Self::Docs { .. }
+            | Self::Help
+            | Self::Version => false,
         }
-        let mut args = args.iter().skip(1);
-        let mut positional = false;
-        while let Some(arg) = args.next() {
-            if !positional {
-                match arg.as_str() {
-                    "--help" | "-h" => {
-                        invocation.command = Command::Help;
-                        return Ok(invocation);
+    }
+}
+
+/// Parses the shared options, and the selection when the command has one.
+/// `option` consumes a command's own flags and returns whether it knew the flag.
+/// Returns `None` when the arguments ask for help.
+fn parse_read(
+    args: &[String],
+    cwd: &Path,
+    mut selection: Option<&mut Selection>,
+    mut option: impl FnMut(&str, &mut std::slice::Iter<'_, String>) -> Result<bool, Response>,
+) -> Result<Option<ReadOptions>, Response> {
+    let mut read = ReadOptions {
+        root: cwd.to_path_buf(),
+        json: false,
+    };
+    let mut args = args.iter();
+    let mut positional = false;
+    while let Some(arg) = args.next() {
+        if !positional && arg.starts_with('-') {
+            match (arg.as_str(), selection.as_deref_mut()) {
+                ("--help" | "-h", _) => return Ok(None),
+                ("--json", _) => read.json = true,
+                ("--root", _) => {
+                    let root = args
+                        .next()
+                        .filter(|s| !s.starts_with('-'))
+                        .ok_or_else(|| failure(3, "--root requires a directory"))?;
+                    read.root = cwd.join(root);
+                }
+                ("--", _) => positional = true,
+                ("--stdin", Some(selection)) => selection.stdin = true,
+                ("--ignore-unmanaged", Some(selection)) => selection.ignore_unmanaged = true,
+                (flag, _) => {
+                    if !option(flag, &mut args)? {
+                        return Err(failure(3, format!("unknown argument: {flag}")));
                     }
-                    "--json" => {
-                        invocation.json = true;
-                        continue;
-                    }
-                    "--root" => {
-                        let root = args
-                            .next()
-                            .filter(|s| !s.starts_with('-'))
-                            .ok_or_else(|| failure(3, "--root requires a directory"))?;
-                        invocation.root = cwd.join(root);
-                        continue;
-                    }
-                    "--stdin"
-                        if matches!(invocation.command, Command::Links | Command::Unlinked) =>
-                    {
-                        invocation.stdin = true;
-                        continue;
-                    }
-                    "--staged" | "--base" if invocation.command == Command::Review => {
-                        if invocation.review_source.is_some() {
-                            return Err(failure(3, "choose exactly one of --staged or --base"));
-                        }
-                        invocation.review_source = Some(if arg == "--staged" {
-                            ReviewSource::Staged
-                        } else {
-                            let rev = args
-                                .next()
-                                .filter(|s| !s.is_empty() && !s.starts_with('-'))
-                                .ok_or_else(|| failure(3, "--base requires a revision"))?;
-                            ReviewSource::Base(rev.clone())
-                        });
-                        continue;
-                    }
-                    "--include-content"
-                        if matches!(invocation.command, Command::Links | Command::Review) =>
-                    {
-                        invocation.include_content = true;
-                        continue;
-                    }
-                    "--ignore-unmanaged"
-                        if matches!(invocation.command, Command::Links | Command::Unlinked) =>
-                    {
-                        invocation.ignore_unmanaged = true;
-                        continue;
-                    }
-                    "--sections" if invocation.command == Command::Links => {
-                        invocation.sections = true;
-                        continue;
-                    }
-                    "--" => {
-                        positional = true;
-                        continue;
-                    }
-                    value if value.starts_with('-') => {
-                        return Err(failure(3, format!("unknown argument: {value}")))
-                    }
-                    _ => {}
                 }
             }
-            if !matches!(invocation.command, Command::Links | Command::Unlinked) {
-                return Err(failure(3, format!("unexpected argument: {arg}")));
-            }
-            invocation.selectors.push(arg.clone());
+            continue;
         }
-        if invocation.command == Command::Review && invocation.review_source.is_none() {
-            return Err(failure(3, "review requires --staged or --base <revision>"));
-        }
-        Ok(invocation)
+        let Some(selection) = selection.as_deref_mut() else {
+            return Err(failure(3, format!("unexpected argument: {arg}")));
+        };
+        selection.selectors.push(arg.clone());
     }
+    Ok(Some(read))
+}
+
+fn parse_review(args: &[String], cwd: &Path) -> Result<Option<Invocation>, Response> {
+    let mut source = None;
+    let mut include_content = false;
+    let read = parse_read(args, cwd, None, |arg, rest| {
+        match arg {
+            "--include-content" => include_content = true,
+            "--staged" | "--base" if source.is_some() => {
+                return Err(failure(3, "choose exactly one of --staged or --base"));
+            }
+            "--staged" => source = Some(ReviewSource::Staged),
+            "--base" => {
+                let rev = rest
+                    .next()
+                    .filter(|s| !s.is_empty() && !s.starts_with('-'))
+                    .ok_or_else(|| failure(3, "--base requires a revision"))?;
+                source = Some(ReviewSource::Base(rev.clone()));
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    })?;
+    let Some(read) = read else {
+        return Ok(None);
+    };
+    let source =
+        source.ok_or_else(|| failure(3, "review requires --staged or --base <revision>"))?;
+    Ok(Some(Invocation::Review {
+        read,
+        source,
+        include_content,
+    }))
 }
 
 /// Keep lifecycle/docs wiring here; read-query implementation is independent.
 pub fn dispatch_with_confirmation(
-    mut invocation: Invocation,
+    invocation: Invocation,
     stdin: &str,
     mut confirm: impl FnMut(&str) -> bool,
 ) -> Response {
-    match invocation.command {
-        Command::Help => {
-            return Response {
-                stdout: HELP.into(),
-                stderr: String::new(),
-                exit_code: 0,
-            }
+    match invocation {
+        Invocation::Help => success(HELP.into()),
+        Invocation::Version => success(format!("kokoronome {}\n", env!("CARGO_PKG_VERSION"))),
+        Invocation::Docs { args } => embedded_docs(&args),
+        Invocation::Init { root, args } => {
+            crate::cli_lifecycle::initialize(root, &args, &mut confirm)
         }
-        Command::Version => {
-            return Response {
-                stdout: format!("kokoronome {}\n", env!("CARGO_PKG_VERSION")),
-                stderr: String::new(),
-                exit_code: 0,
-            }
+        Invocation::Deinit { root, args } => {
+            crate::cli_lifecycle::deinitialize(&root, &args, &mut confirm)
         }
-        Command::Docs => return embedded_docs(&invocation.extra_args),
-        Command::Review => {
-            let Some(source) = &invocation.review_source else {
-                return failure(3, "review requires --staged or --base <revision>");
-            };
-            let report = crate::review::run(&invocation.root, source, invocation.include_content);
-            return Response {
-                stdout: if invocation.json {
+        Invocation::Validate(read) => validate(&read),
+        Invocation::Review {
+            read,
+            source,
+            include_content,
+        } => {
+            let report = crate::review::run(&read.root, &source, include_content);
+            Response {
+                stdout: if read.json {
                     serialize(&report)
                 } else {
                     report.text()
                 },
                 stderr: diagnostic_text(&report.diagnostics),
                 exit_code: i32::from(!report.complete),
-            };
+            }
         }
-        Command::Init | Command::Deinit => {
-            return crate::cli_lifecycle::dispatch(invocation, &mut confirm)
-        }
-        _ => {}
-    }
-    let project = match Project::load(&invocation.root) {
-        Ok(project) => project,
-        Err(message) => {
-            let diagnostics = vec![QueryDiagnostic::new(
-                "configuration",
-                "kokoronome.config.json",
-                None,
-                message,
-            )];
-            let stdout = if invocation.json {
-                if invocation.command == Command::Validate {
-                    validation_json(&diagnostics, 0, 0, false)
-                } else {
-                    serialize(&Graph {
-                        nodes: Vec::new(),
-                        edges: Vec::new(),
-                        diagnostics: diagnostics.clone(),
-                        complete: false,
-                        contents: None,
-                    })
-                }
+        Invocation::Links {
+            read,
+            selection,
+            include_content,
+            sections,
+        } => {
+            let ignore_unmanaged = selection.ignore_unmanaged;
+            let find = if sections {
+                query::sections
             } else {
-                String::new()
+                query::links
             };
-            return Response {
-                stdout,
-                stderr: diagnostic_text(&diagnostics),
-                exit_code: 1,
-            };
+            run_query(
+                &read,
+                selection,
+                stdin,
+                include_content,
+                2,
+                |project, selectors| find(project, selectors, include_content, ignore_unmanaged),
+            )
         }
+        Invocation::Unlinked { read, selection } => {
+            let ignore_unmanaged = selection.ignore_unmanaged;
+            run_query(&read, selection, stdin, false, 1, |project, selectors| {
+                query::unlinked(project, selectors, ignore_unmanaged)
+            })
+        }
+    }
+}
+
+fn validate(read: &ReadOptions) -> Response {
+    let project = match load(read, |diagnostics| {
+        validation_json(&diagnostics, 0, 0, false)
+    }) {
+        Ok(project) => project,
+        Err(response) => return response,
     };
-    if invocation.stdin {
-        invocation.selectors.extend(
+    let (files, links) = (project.files.len(), project.edges.len());
+    Response {
+        stdout: if read.json {
+            validation_json(&project.diagnostics, files, links, project.complete)
+        } else {
+            format!(
+                "{files} files, {links} links, {} errors\n",
+                project.diagnostics.len()
+            )
+        },
+        stderr: diagnostic_text(&project.diagnostics),
+        exit_code: i32::from(!project.complete),
+    }
+}
+
+/// Runs a graph query over the selection. `partial_exit` is the exit code of an
+/// incomplete graph that still has nodes.
+fn run_query(
+    read: &ReadOptions,
+    selection: Selection,
+    stdin: &str,
+    include_content: bool,
+    partial_exit: i32,
+    find: impl FnOnce(&Project, &[String]) -> Graph,
+) -> Response {
+    let project = match load(read, |diagnostics| serialize(&failed_graph(diagnostics))) {
+        Ok(project) => project,
+        Err(response) => return response,
+    };
+    let mut selectors = selection.selectors;
+    if selection.stdin {
+        selectors.extend(
             stdin
                 .lines()
                 .filter(|line| !line.trim().is_empty())
@@ -289,69 +364,67 @@ pub fn dispatch_with_confirmation(
         );
     }
     let mut seen = BTreeSet::new();
-    invocation.selectors.retain(|s| seen.insert(s.clone()));
-    if invocation.command == Command::Validate {
-        return Response {
-            stdout: if invocation.json {
-                validation_json(
-                    &project.diagnostics,
-                    project.files.len(),
-                    project.edges.len(),
-                    project.complete,
-                )
-            } else {
-                format!(
-                    "{} files, {} links, {} errors\n",
-                    project.files.len(),
-                    project.edges.len(),
-                    project.diagnostics.len()
-                )
-            },
-            stderr: diagnostic_text(&project.diagnostics),
-            exit_code: i32::from(!project.complete),
-        };
-    }
+    selectors.retain(|s| seen.insert(s.clone()));
     // Empty stdin is an explicit empty selection, unlike a bare whole-project request.
-    let graph = if invocation.stdin && invocation.selectors.is_empty() {
+    let graph = if selection.stdin && selectors.is_empty() {
         Graph {
             nodes: Vec::new(),
             edges: Vec::new(),
             diagnostics: project.diagnostics.clone(),
             complete: project.complete,
-            contents: invocation.include_content.then(Vec::new),
+            contents: include_content.then(Vec::new),
         }
-    } else if invocation.command == Command::Unlinked {
-        query::unlinked(&project, &invocation.selectors, invocation.ignore_unmanaged)
-    } else if invocation.sections {
-        query::sections(
-            &project,
-            &invocation.selectors,
-            invocation.include_content,
-            invocation.ignore_unmanaged,
-        )
     } else {
-        query::links(
-            &project,
-            &invocation.selectors,
-            invocation.include_content,
-            invocation.ignore_unmanaged,
-        )
-    };
-    let exit_code = if graph.complete {
-        0
-    } else if invocation.command == Command::Links && !graph.nodes.is_empty() {
-        2
-    } else {
-        1
+        find(&project, &selectors)
     };
     Response {
-        stdout: if invocation.json {
+        stdout: if read.json {
             serialize(&graph)
         } else {
-            graph.text(invocation.include_content)
+            graph.text(include_content)
         },
         stderr: diagnostic_text(&graph.diagnostics),
-        exit_code,
+        exit_code: if graph.complete {
+            0
+        } else if graph.nodes.is_empty() {
+            1
+        } else {
+            partial_exit
+        },
+    }
+}
+
+/// Loads the project, or returns the configuration error in the command's own JSON shape.
+fn load(
+    read: &ReadOptions,
+    json: impl FnOnce(Vec<QueryDiagnostic>) -> String,
+) -> Result<Project, Response> {
+    Project::load(&read.root).map_err(|message| {
+        let diagnostics = vec![QueryDiagnostic::new(
+            "configuration",
+            "kokoronome.config.json",
+            None,
+            message,
+        )];
+        Response {
+            stderr: diagnostic_text(&diagnostics),
+            stdout: if read.json {
+                json(diagnostics)
+            } else {
+                String::new()
+            },
+            exit_code: 1,
+        }
+    })
+}
+
+fn failed_graph(diagnostics: Vec<QueryDiagnostic>) -> Graph {
+    Graph {
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        diagnostics,
+        complete: false,
+        contents: None,
     }
 }
 
@@ -367,6 +440,10 @@ fn embedded_docs(args: &[String]) -> Response {
         ["--help" | "-h"] => "Usage: kokoronome docs [list | show <name>]\n".into(),
         _ => return failure(3, "Usage: kokoronome docs [list | show <name>]"),
     };
+    success(stdout)
+}
+
+pub(crate) fn success(stdout: String) -> Response {
     Response {
         stdout,
         stderr: String::new(),
