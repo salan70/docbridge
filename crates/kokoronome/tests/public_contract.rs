@@ -1,5 +1,5 @@
-//! The public contract, one item per line in `public_contract.txt`: options,
-//! diagnostic codes, and JSON fields. `xtask merge-class` sends a change that
+//! The public contract, one item per line in `public_contract.txt`: commands,
+//! options, diagnostic codes, and JSON fields. `xtask merge-class` sends a change that
 //! removes a line from either file to the owner; a new line stays with the agent.
 
 mod common;
@@ -99,6 +99,7 @@ fn json_fields_match_the_contract() {
         &["links", "--include-content"],
         &["links", "docs/a.md#none"],
         &["unlinked"],
+        &["unlinked", "docs/a.md#none"],
         &["review", "--staged", "--include-content"],
         &["review", "--base", "none"],
     ] {
@@ -153,6 +154,18 @@ fn options_match_the_contract_and_are_accepted() {
             let output = repository().run(&args);
             assert_ne!(output.status.code(), Some(3), "{args:?}: {output:?}");
         }
+    }
+    for args in [
+        "docs list",
+        "docs show commands",
+        "help",
+        "help links",
+        "--help",
+        "--version",
+    ] {
+        found.insert(args.to_owned());
+        let output = Project::new().run(&args.split(' ').collect::<Vec<_>>());
+        assert_eq!(output.status.code(), Some(0), "{args}: {output:?}");
     }
     assert_eq!(found, contract("command"));
 }

@@ -46,6 +46,7 @@ Every read of a managed file goes through `paths.rs`, which owns path safety. `l
 <!-- @code crates/xtask/src/skill_check.rs -->
 <!-- @code crates/xtask/src/content_check.rs -->
 <!-- @code crates/xtask/src/commit_message.rs -->
+<!-- @code crates/xtask/src/merge_class.rs -->
 
 ## Repository automation
 

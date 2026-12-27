@@ -19,6 +19,7 @@ disallowed-methods = [
   { path = "std::fs::File::open", reason = "read managed files through paths::read" },
   { path = "std::fs::metadata", reason = "it follows links; use paths::resolve and fs::symlink_metadata" },
   { path = "std::path::Path::metadata", reason = "it follows links; use paths::resolve and fs::symlink_metadata" },
+  { path = "std::fs::exists", reason = "it follows links; use paths::exists" },
   { path = "std::path::Path::exists", reason = "it follows links; use paths::exists" },
   { path = "std::path::Path::try_exists", reason = "it follows links; use paths::exists" },
   { path = "std::path::Path::is_file", reason = "it follows links; use paths::resolve and fs::symlink_metadata" },
@@ -36,5 +37,7 @@ disallowed-methods = [
   { path = "std::fs::remove_dir_all", reason = "change user files through a lifecycle::Step" },
   { path = "std::fs::File::create", reason = "change user files through a lifecycle::Step" },
   { path = "std::fs::File::create_new", reason = "change user files through a lifecycle::Step" },
+  { path = "std::fs::DirBuilder::new", reason = "change user files through a lifecycle::Step" },
+  { path = "std::fs::File::options", reason = "change user files through a lifecycle::Step" },
   { path = "std::fs::OpenOptions::new", reason = "change user files through a lifecycle::Step" },
 ]

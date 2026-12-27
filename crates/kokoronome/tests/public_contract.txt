@@ -1,6 +1,12 @@
+command --help
+command --version
 command deinit
 command deinit --dry-run
 command docs
+command docs list
+command docs show commands
+command help
+command help links
 command init
 command init --claude
 command init --dry-run
@@ -86,6 +92,8 @@ json review.diagnostics[].message string
 json review.diagnostics[].path string
 json unlinked.complete boolean
 json unlinked.diagnostics array
+json unlinked.diagnostics[].candidates array
+json unlinked.diagnostics[].candidates[] string
 json unlinked.diagnostics[].code string
 json unlinked.diagnostics[].line number
 json unlinked.diagnostics[].message string

@@ -2,14 +2,14 @@ mod common;
 
 use common::Project;
 use serde_json::json;
-use std::process::Command;
+use std::process::{Command, Output};
 
 const DOC: &str = "docs/limits.md";
 const LINKS: &str = "<!-- @code src/upload.rs -->\n<!-- @code src/storage.rs -->\n";
 const BODY: &str = "# Quotas\nTen uploads.\n# Timeouts\nOne minute.\n";
 
-fn git(p: &Project, args: &[&str]) {
-    let output = Command::new("git")
+fn run_git(p: &Project, args: &[&str]) -> Output {
+    Command::new("git")
         .current_dir(&**p)
         .args([
             "-c",
@@ -23,7 +23,11 @@ fn git(p: &Project, args: &[&str]) {
         ])
         .args(args)
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+fn git(p: &Project, args: &[&str]) {
+    let output = run_git(p, args);
     assert!(
         output.status.success(),
         "{args:?}: {}",
@@ -323,12 +327,8 @@ fn an_unmerged_entry_is_an_error() {
     git(&p, &["checkout", "-q", "other"]);
     p.write("src/upload.rs", "theirs\n");
     git(&p, &["commit", "-qam", "theirs"]);
-    let merge = Command::new("git")
-        .current_dir(&*p)
-        .args(["merge", "-q", "-"])
-        .output()
-        .unwrap();
-    assert!(!merge.status.success());
+    // Git exits 1 for a conflict and 128 for a merge that it could not start.
+    assert_eq!(run_git(&p, &["merge", "-q", "-"]).status.code(), Some(1));
     let (output, value) = p.json(&["review", "--staged", "--json"]);
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(value["diagnostics"][0]["message"], "unmerged index entries");
