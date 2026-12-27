@@ -35,12 +35,11 @@ Rules for coding agents. The [Contributor guide](docs/contributing/README.md) ap
   the cause, or hand the exact command to the user.
 - A user's explicit instruction overrides a skill's default behavior, but not
   the approval requirements above.
-- For multi-step work, follow [pstack rules](.agents/rules/pstack.md) and the
-  [model table](.agents/rules/pstack-models.md). Design, investigation, and new
-  features also use the light [reframe](.agents/rules/pstack.md#reframe-default).
-  These repository rules take precedence over global user rules on conflict.
-- Start work that decides a public contract, shared types, or module boundaries
-  from the [design default](.agents/rules/pstack.md#design-default).
+- These repository rules take precedence over personal skills, plugins, and global
+  user rules on conflict.
+- Follow the [design rules](docs/contributing/README.md#design-rules). Before you
+  code a change to a public contract, shared types, or module boundaries, sketch
+  the types and boundaries.
 
 ## Communication
 

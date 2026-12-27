@@ -10,6 +10,8 @@ description: Kokoronome git workflow — branching, PR-based integration, merge 
 - Agents may branch, commit, push, and open PRs. **Merging a PR requires
   explicit human approval**; the merge method is set by
   [branch protection](../../../docs/contributing/releasing.md#branch-protection).
+- Never bypass the Git hooks or run `git reset --hard`. Rewriting a pushed
+  branch requires explicit human approval; bring in `main` with a merge.
 - Branch, commit, and PR conventions:
   [Git and pull requests](../../../docs/contributing/README.md#git-and-pull-requests).
 

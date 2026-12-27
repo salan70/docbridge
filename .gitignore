@@ -14,5 +14,3 @@ __pycache__/
 
 # Agent state that stays local.
 .claude/settings.local.json
-**/poteto-mode/plan-approval
-**/poteto-mode/plan-approval-*/
