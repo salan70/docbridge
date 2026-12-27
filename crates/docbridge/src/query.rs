@@ -18,6 +18,49 @@ fn directory(root: &Path, relative: &str) -> bool {
         .is_some_and(|metadata| metadata.is_dir())
 }
 
+fn query_path(root: &Path, input: &str) -> Result<String, String> {
+    let path = Path::new(input);
+    if !path.is_absolute() {
+        return Ok(input.to_owned());
+    }
+    if input.split(['/', '\\']).any(|part| part == "..") {
+        return Err(format!("invalid selector path: {input:?}"));
+    }
+    let base = path
+        .ancestors()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .find(|ancestor| {
+            *ancestor == root || fs::canonicalize(ancestor).is_ok_and(|resolved| resolved == root)
+        })
+        .ok_or_else(|| format!("selector outside project root: {input}"))?;
+    let relative = path
+        .strip_prefix(base)
+        .map_err(|_| format!("selector outside project root: {input}"))?;
+    let relative = relative
+        .to_str()
+        .ok_or_else(|| format!("invalid selector path: {input:?}"))?
+        .replace('\\', "/");
+    let relative = if relative.is_empty() {
+        ".".to_owned()
+    } else {
+        relative
+    };
+    config::validate_path(&relative, relative.contains('*') || relative == ".")?;
+    if relative != "." {
+        let prefix = relative
+            .split('/')
+            .take_while(|part| !part.contains('*'))
+            .collect::<Vec<_>>()
+            .join("/");
+        if !prefix.is_empty() {
+            crate::paths::resolve(root, &prefix)?;
+        }
+    }
+    Ok(relative)
+}
+
 /// What a selector list resolves to: the node IDs it names, and the managed
 /// files it selected as whole files. Headingless Markdown has no node to
 /// stand for its file, so `unlinked` keeps a selected file's preamble through
@@ -56,9 +99,19 @@ fn resolve_selectors(
         selection.files.extend(project.files.keys().cloned());
     }
     for selector in selectors.iter().collect::<BTreeSet<_>>() {
-        let (path, section) = selector
+        let (input_path, section) = selector
             .split_once('#')
             .map_or((selector.as_str(), None), |(p, s)| (p, Some(s)));
+        let normalized = match query_path(&project.root, input_path) {
+            Ok(path) => path,
+            Err(error) => {
+                diagnostics.push(QueryDiagnostic::new("selector", input_path, None, error));
+                continue;
+            }
+        };
+        let path = normalized.as_str();
+        let normalized_selector = section.map(|fragment| format!("{path}#{fragment}"));
+        let selector = normalized_selector.as_deref().unwrap_or(path);
         if sections_only && section.is_some() {
             diagnostics.push(QueryDiagnostic::new(
                 "selector",
@@ -73,7 +126,10 @@ fn resolve_selectors(
             Some(stripped) if directory(&project.root, stripped) => stripped,
             _ => path,
         };
-        if let Err(e) = config::validate_path(path, path.contains('*')) {
+        if let Err(e) = config::validate_path(
+            path,
+            path.contains('*') || (path == "." && Path::new(input_path).is_absolute()),
+        ) {
             diagnostics.push(QueryDiagnostic::new("selector", path, None, e));
             continue;
         }
@@ -106,7 +162,7 @@ fn resolve_selectors(
                     }
                 }
             } else {
-                selection.nodes.insert(selector.clone());
+                selection.nodes.insert(selector.to_owned());
             }
         } else if path.contains('*') {
             selection.files.extend(
@@ -132,8 +188,12 @@ fn resolve_selectors(
                     .filter(|n| eligible(n) && n.path == path)
                     .map(|n| n.id.clone()),
             );
-        } else if directory(&project.root, path) {
-            let recursive = format!("{path}/**");
+        } else if path == "." || directory(&project.root, path) {
+            let recursive = if path == "." {
+                "**".to_owned()
+            } else {
+                format!("{path}/**")
+            };
             selection.files.extend(
                 project
                     .files

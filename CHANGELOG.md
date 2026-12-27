@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `links` and `unlinked` accept absolute selectors within the project root.
+
 ### Fixed
 
 - The Migration guide now covers legacy anchor slug differences, npm-based
