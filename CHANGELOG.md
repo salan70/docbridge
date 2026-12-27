@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Commands guide now states that `deinit` has no `--yes` option and no
   longer describes release publication as pending.
 
+### Added
+
+- `docbridge review --staged` and `docbridge review --base <revision>` list
+  unchanged Markdown sections linked to code changed in the index or on a branch.
+
 ## [0.18.0] - 2026-11-26
 
 ### Added

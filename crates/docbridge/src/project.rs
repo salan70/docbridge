@@ -31,8 +31,11 @@ pub struct Project {
 /// Read managed text under the canonical `root`. Links are rejected, and each
 /// existing component must match its directory entry exactly.
 pub fn read_text(root: &Path, relative: &str) -> Result<String, String> {
-    let text =
-        String::from_utf8(paths::read(root, relative)?).map_err(|e| format!("{relative}: {e}"))?;
+    decode_text(relative, paths::read(root, relative)?)
+}
+
+pub(crate) fn decode_text(relative: &str, bytes: Vec<u8>) -> Result<String, String> {
+    let text = String::from_utf8(bytes).map_err(|e| format!("{relative}: {e}"))?;
     if text.contains('\0') {
         return Err(format!("NUL-containing binary file: {relative}"));
     }
@@ -79,7 +82,7 @@ pub(crate) fn slug(title: &str) -> String {
 /// include scope, a configured extension, and no exclusion; docs need a `.md`
 /// suffix under `include.docs`. Discovery walks broadly with `relevant` and
 /// keeps only these files.
-fn managed_kinds(config: &Config, relative: &str) -> (bool, bool) {
+pub(crate) fn managed_kinds(config: &Config, relative: &str) -> (bool, bool) {
     let code = config
         .include
         .code
@@ -204,7 +207,13 @@ impl Project {
             return Err("project root is not a directory".into());
         }
         let config = Config::load(&root)?;
-        let mut project = Self {
+        let mut project = Self::new(root, config);
+        project.discover();
+        Ok(project.finish())
+    }
+
+    pub(crate) fn new(root: PathBuf, config: Config) -> Self {
+        Self {
             root,
             config,
             files: BTreeMap::new(),
@@ -212,15 +221,17 @@ impl Project {
             edges: Vec::new(),
             diagnostics: Vec::new(),
             complete: true,
-        };
-        project.discover();
-        project.build_nodes();
-        project.resolve();
-        project.diagnostics.sort_by(|a, b| {
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> Self {
+        self.build_nodes();
+        self.resolve();
+        self.diagnostics.sort_by(|a, b| {
             (&a.path, a.line, &a.code, &a.message).cmp(&(&b.path, b.line, &b.code, &b.message))
         });
-        project.complete = project.diagnostics.is_empty();
-        Ok(project)
+        self.complete = self.diagnostics.is_empty();
+        self
     }
 
     fn error(&mut self, code: &str, path: &str, line: Option<usize>, message: impl Into<String>) {
@@ -235,7 +246,7 @@ impl Project {
         code || docs
     }
 
-    fn relevant(&self, path: &str) -> bool {
+    pub(crate) fn relevant(&self, path: &str) -> bool {
         let code_excluded = self
             .config
             .exclude
@@ -271,17 +282,22 @@ impl Project {
             if !code && !docs {
                 continue;
             }
-            match read_text(&self.root, &relative) {
-                Ok(text) => {
-                    let document = docs.then(|| markdown::parse(&text));
-                    self.files.insert(relative, SourceFile { text, document });
-                }
-                Err(e) => self.error("read-file", &relative, None, e),
-            }
+            let text = read_text(&self.root, &relative);
+            self.add_file(relative, docs, text);
         }
     }
 
-    fn build_nodes(&mut self) {
+    pub(crate) fn add_file(&mut self, path: String, docs: bool, text: Result<String, String>) {
+        match text {
+            Ok(text) => {
+                let document = docs.then(|| markdown::parse(&text));
+                self.files.insert(path, SourceFile { text, document });
+            }
+            Err(e) => self.error("read-file", &path, None, e),
+        }
+    }
+
+    pub(crate) fn build_nodes(&mut self) {
         for (path, file) in &self.files {
             if let Some(document) = &file.document {
                 let mut ids: Vec<String> = Vec::new();

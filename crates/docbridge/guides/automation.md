@@ -2,6 +2,24 @@
 
 Use `docbridge validate` to check structural consistency in CI or a hook. It exits 0 on success and 1 on errors. Unlinked items are not errors, so inspect `docbridge unlinked` separately when coverage matters.
 
+## Review unchanged sections
+
+Run one of these commands from the project root with Git on your PATH.
+
+```sh
+docbridge review --staged
+docbridge review --base origin/main --json --include-content
+```
+
+Use `--staged` before committing. It compares the index with `HEAD`, or with an empty tree before the first commit.
+Use `--base` to compare the committed branch with its merge base with the named revision.
+Fetch enough history to reach that commit. Both modes read the configuration and files from Git, so unstaged edits have no effect.
+
+For an agent review, check `complete` and read any `diagnostics` first.
+For each entry in `candidates`, compare the section's `content` with the diff for its `changed_code` paths.
+For example, editing the Timeouts section leaves Quotas on the list if the upload code linked to Quotas changed.
+Decide whether the behavior still matches the text. A candidate alone exits 0, so a hook can show these suggestions without blocking a commit.
+
 ## GitHub Actions
 
 On a GitHub-hosted Ubuntu runner, use a pinned version and checksum:
