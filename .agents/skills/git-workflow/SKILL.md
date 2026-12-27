@@ -20,7 +20,7 @@ description: DocBridge git workflow — branching, PR-based integration, merge c
    works even while another worktree holds `main`.
 2. Before committing, review linked counterparts as
    [Documentation](../../../docs/contributing/README.md#documentation) requires.
-   If `git config core.hooksPath` is unset, run `just setup`; the hook is
+   The dev shell turns on the Git hooks; without Nix, run `just setup`. They are
    described in
    [Development environment](../../../docs/contributing/README.md#development-environment).
 3. Push with `git push -u origin <branch>` and open the PR.

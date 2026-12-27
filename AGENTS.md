@@ -35,6 +35,10 @@ Contributor procedures are owned by [Contributor guide](docs/contributing/README
 - For multi-step work, follow [pstack rules](.agents/rules/pstack.md) and the
   [model table](.agents/rules/pstack-models.md). These repository rules take
   precedence over global user rules on conflict.
+- Start work that decides a public contract, shared types, or module boundaries
+  from the [design default](.agents/rules/pstack.md#design-default).
+- When `tool/hooks/command_guard.py` blocks a command, do not work around it. Fix
+  the cause, or hand the exact command to the user.
 
 ## Communication
 
