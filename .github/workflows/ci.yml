@@ -41,6 +41,32 @@ jobs:
     with:
       check: true
 
+  # Show whether an agent may merge this pull request; see docs/contributing/merging.md.
+  # The command comes from the base branch and reads the head only as Git objects,
+  # so a pull request cannot change its own class. This job informs and never blocks.
+  merge-class:
+    name: merge class
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+      - name: Fetch the head
+        run: git fetch --quiet origin "refs/pull/${{ github.event.pull_request.number }}/head"
+      - name: Build the command
+        run: cargo build --quiet --locked --package xtask
+      - name: Show the class
+        run: |
+          class="$(target/debug/xtask merge-class "$BASE" "$HEAD" 2>&1)" || class="unknown
+          $class"
+          echo "::notice title=Merge class::$(head -n 1 <<<"$class")"
+          printf '%s\n' '## Merge class' '' '````text' "$class" '````' >>"$GITHUB_STEP_SUMMARY"
+
   # Preserve the branch-protection check name while the expensive work runs in
   # parallel. This job succeeds only when all required workloads succeed.
   ci:
