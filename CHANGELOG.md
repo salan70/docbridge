@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The error for an invalid path in `kokoronome.config.json` names the line and column.
+
 ### Fixed
 
 - `links --stdin --help` and `unlinked --stdin --help` print the help at once. They

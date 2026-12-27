@@ -109,12 +109,12 @@ fn exclude_object_may_omit_code_but_unknown_keys_fail() {
 
 #[test]
 fn drive_prefixes_are_rejected_but_unix_colons_are_allowed() {
-    use kokoronome::config::validate_path;
+    use kokoronome::config::{validate_path, PathPattern};
     for path in ["C:/x", "C:foo", "z:"] {
-        assert!(validate_path(path, false).is_err(), "{path}");
-        assert!(validate_path(path, true).is_err(), "{path}");
+        assert!(validate_path(path).is_err(), "{path}");
+        assert!(PathPattern::try_from(path.to_owned()).is_err(), "{path}");
     }
-    assert_eq!(validate_path("src/c:d.rs", false).is_ok(), cfg!(unix));
+    assert_eq!(validate_path("src/c:d.rs").is_ok(), cfg!(unix));
 }
 
 #[test]

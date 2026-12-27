@@ -1,6 +1,6 @@
 //! Checks the path rules against simple models, for every short input.
 //! `deinit` relies on these rules to decide which files it may change.
-use kokoronome::config::{glob_matches, validate_path};
+use kokoronome::config::{validate_path, PathPattern};
 use std::path::{Component, Path};
 
 /// Every string of at most `max` tokens.
@@ -23,7 +23,7 @@ const PATH_TOKENS: [&str; 11] = ["a", "C", ".", ".git", "/", "\\", ":", "*", "?"
 fn accepted_paths_stay_inside_the_root() {
     let mut accepted = 0;
     for path in strings(&PATH_TOKENS, 5) {
-        if validate_path(&path, false).is_err() {
+        if validate_path(&path).is_err() {
             continue;
         }
         accepted += 1;
@@ -37,6 +37,14 @@ fn accepted_paths_stay_inside_the_root() {
         assert_eq!(components.len(), path.split('/').count(), "{path:?}");
     }
     assert!(accepted > 0);
+}
+
+fn is_accepted(path: &str, discovery: bool) -> bool {
+    if discovery {
+        PathPattern::try_from(path.to_owned()).is_ok()
+    } else {
+        validate_path(path).is_ok()
+    }
 }
 
 fn is_managed_path(path: &str, discovery: bool) -> bool {
@@ -59,7 +67,7 @@ fn path_validation_agrees_with_the_model() {
     for path in strings(&PATH_TOKENS, 5) {
         for discovery in [false, true] {
             assert_eq!(
-                validate_path(&path, discovery).is_ok(),
+                is_accepted(&path, discovery),
                 is_managed_path(&path, discovery),
                 "{path:?}, discovery: {discovery}"
             );
@@ -89,16 +97,17 @@ fn path_matches(pattern: &[&str], path: &[&str]) -> bool {
 fn glob_matching_agrees_with_the_model() {
     let valid = |tokens: &[&str], discovery| {
         let mut all = strings(tokens, 6);
-        all.retain(|s| validate_path(s, discovery).is_ok());
+        all.retain(|s| is_accepted(s, discovery));
         all
     };
     let paths = valid(&["a", "b", "/"], false);
     for pattern in valid(&["a", "b", "/", "*"], true) {
         let segments: Vec<_> = pattern.split('/').collect();
+        let parsed = PathPattern::try_from(pattern.clone()).unwrap();
         for path in &paths {
             let names: Vec<_> = path.split('/').collect();
             assert_eq!(
-                glob_matches(&pattern, path),
+                parsed.matches(path),
                 path_matches(&segments, &names),
                 "pattern {pattern:?}, path {path:?}"
             );

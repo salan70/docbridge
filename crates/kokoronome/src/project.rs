@@ -83,29 +83,15 @@ pub(crate) fn slug(title: &str) -> String {
 /// suffix under `include.docs`. Discovery walks broadly with `relevant` and
 /// keeps only these files.
 pub(crate) fn managed_kinds(config: &Config, relative: &str) -> (bool, bool) {
-    let code = config
-        .include
-        .code
-        .paths
-        .iter()
-        .any(|p| config::in_scope(p, relative))
+    let code = config.include.code.paths.iter().any(|p| p.covers(relative))
         && config
             .include
             .code
             .extensions
             .iter()
             .any(|e| relative.ends_with(e))
-        && !config
-            .exclude
-            .code
-            .iter()
-            .any(|p| config::in_scope(p, relative));
-    let docs = relative.ends_with(".md")
-        && config
-            .include
-            .docs
-            .iter()
-            .any(|p| config::in_scope(p, relative));
+        && !config.exclude.code.iter().any(|p| p.covers(relative));
+    let docs = relative.ends_with(".md") && config.include.docs.iter().any(|p| p.covers(relative));
     (code, docs)
 }
 
@@ -158,23 +144,12 @@ pub(crate) fn unmanaged_reasons(config: &Config, relative: &str) -> Vec<Unmanage
     }
     let mut reasons = Vec::new();
     if relative.ends_with(".md") {
-        if !config
-            .include
-            .docs
-            .iter()
-            .any(|p| config::in_scope(p, relative))
-        {
+        if !config.include.docs.iter().any(|p| p.covers(relative)) {
             reasons.push(Unmanaged::OutsideDocs);
         }
         return reasons;
     }
-    if !config
-        .include
-        .code
-        .paths
-        .iter()
-        .any(|p| config::in_scope(p, relative))
-    {
+    if !config.include.code.paths.iter().any(|p| p.covers(relative)) {
         reasons.push(Unmanaged::OutsideCodePaths);
     }
     if !config
@@ -189,13 +164,8 @@ pub(crate) fn unmanaged_reasons(config: &Config, relative: &str) -> Vec<Unmanage
             None => Unmanaged::NoExtension,
         });
     }
-    if let Some(pattern) = config
-        .exclude
-        .code
-        .iter()
-        .find(|p| config::in_scope(p, relative))
-    {
-        reasons.push(Unmanaged::Excluded(pattern.clone()));
+    if let Some(pattern) = config.exclude.code.iter().find(|p| p.covers(relative)) {
+        reasons.push(Unmanaged::Excluded(pattern.as_str().to_owned()));
     }
     reasons
 }
@@ -251,12 +221,7 @@ impl Project {
     }
 
     pub(crate) fn relevant(&self, path: &str) -> bool {
-        let code_excluded = self
-            .config
-            .exclude
-            .code
-            .iter()
-            .any(|p| config::in_scope(p, path));
+        let code_excluded = self.config.exclude.code.iter().any(|p| p.covers(path));
         (!code_excluded
             && self
                 .config
@@ -264,13 +229,8 @@ impl Project {
                 .code
                 .paths
                 .iter()
-                .any(|p| config::may_contain(p, path)))
-            || self
-                .config
-                .include
-                .docs
-                .iter()
-                .any(|p| config::may_contain(p, path))
+                .any(|p| p.may_contain(path)))
+            || self.config.include.docs.iter().any(|p| p.may_contain(path))
     }
 
     fn discover(&mut self) {
@@ -394,7 +354,7 @@ impl Project {
                 let mut seen = BTreeSet::new();
                 for annotation in &section.annotations {
                     let target = &annotation.target;
-                    let error = if let Err(e) = config::validate_path(target, false) {
+                    let error = if let Err(e) = config::validate_path(target) {
                         Some(e)
                     } else if !seen.insert(target) {
                         Some(format!("duplicate link: {target}"))
