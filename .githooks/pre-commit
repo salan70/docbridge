@@ -8,11 +8,13 @@ cd "$repo_root"
 # them so nothing the hook spawns can act on this repository by accident; see
 # issue #175.
 run_just() {
-  if [[ -n "${IN_NIX_SHELL:-}" ]]; then
-    env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR just "$@"
-  else
-    env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR nix develop -c just "$@"
+  set -- just "$@"
+  if [[ -z "${IN_NIX_SHELL:-}" ]] || ! command -v just >/dev/null ||
+    ! command -v cargo >/dev/null || ! command -v rustfmt >/dev/null ||
+    ! command -v oxfmt >/dev/null || ! command -v nixfmt >/dev/null; then
+    set -- nix develop -c "$@"
   fi
+  env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_COMMON_DIR "$@"
 }
 
 # Only the fast checks: formatting and `docbridge validate` on this

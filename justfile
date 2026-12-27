@@ -80,7 +80,10 @@ skill-check:
     cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- skill-check {{ target_dir }}/debug/docbridge
 
 # Offline, read-only gate that CI runs.
-verify: format-check lint test validate skill-check
+verify: format-check lint test validate skill-check hook-test
+
+hook-test:
+    bash tool/test-pre-commit.sh
 
 # Check the vendored pstack skills against the pinned SHA-256 values. Not part of `verify`; needs python3.
 pstack-status:
