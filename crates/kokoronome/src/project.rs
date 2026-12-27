@@ -2,7 +2,7 @@ use crate::{
     config::{self, Config},
     markdown,
     model::Document,
-    output::{Edge, Node, QueryDiagnostic},
+    output::{DiagnosticCode, Edge, Node, NodeKind, QueryDiagnostic},
     paths,
 };
 use std::{
@@ -227,14 +227,18 @@ impl Project {
     pub(crate) fn finish(mut self) -> Self {
         self.build_nodes();
         self.resolve();
-        self.diagnostics.sort_by(|a, b| {
-            (&a.path, a.line, &a.code, &a.message).cmp(&(&b.path, b.line, &b.code, &b.message))
-        });
+        self.diagnostics.sort_by(QueryDiagnostic::output_order);
         self.complete = self.diagnostics.is_empty();
         self
     }
 
-    fn error(&mut self, code: &str, path: &str, line: Option<usize>, message: impl Into<String>) {
+    fn error(
+        &mut self,
+        code: DiagnosticCode,
+        path: &str,
+        line: Option<usize>,
+        message: impl Into<String>,
+    ) {
         self.diagnostics
             .push(QueryDiagnostic::new(code, path, line, message));
     }
@@ -272,7 +276,7 @@ impl Project {
     fn discover(&mut self) {
         let found = match paths::walk(&self.root, &|p| self.relevant(p)) {
             Ok(found) => found,
-            Err(e) => return self.error("read-directory", "", None, e),
+            Err(e) => return self.error(DiagnosticCode::ReadDirectory, "", None, e),
         };
         for skipped in found.skipped {
             self.error(skipped.code, &skipped.path, None, skipped.reason);
@@ -293,7 +297,7 @@ impl Project {
                 let document = docs.then(|| markdown::parse(&text));
                 self.files.insert(path, SourceFile { text, document });
             }
-            Err(e) => self.error("read-file", &path, None, e),
+            Err(e) => self.error(DiagnosticCode::ReadFile, &path, None, e),
         }
     }
 
@@ -323,7 +327,7 @@ impl Project {
                     );
                     let node = Node {
                         id: id.clone(),
-                        kind: "section".into(),
+                        kind: NodeKind::Section,
                         path: path.clone(),
                         title: Some(section.title.clone()),
                         level: Some(section.level),
@@ -345,7 +349,7 @@ impl Project {
                     path.clone(),
                     Node {
                         id: path.clone(),
-                        kind: "code".into(),
+                        kind: NodeKind::Code,
                         path: path.clone(),
                         title: None,
                         level: None,
@@ -373,7 +377,7 @@ impl Project {
             };
             for d in &document.diagnostics {
                 diagnostics.push(QueryDiagnostic::new(
-                    "annotation",
+                    DiagnosticCode::Annotation,
                     path,
                     Some(d.annotation.line),
                     format!("{:?}: {}", d.kind, d.annotation.target),
@@ -383,7 +387,9 @@ impl Project {
                 let source = self
                     .nodes
                     .values()
-                    .find(|n| n.path == *path && n.kind == "section" && n.line == section.line)
+                    .find(|n| {
+                        n.path == *path && n.kind == NodeKind::Section && n.line == section.line
+                    })
                     .expect("section node");
                 let mut seen = BTreeSet::new();
                 for annotation in &section.annotations {
@@ -392,14 +398,18 @@ impl Project {
                         Some(e)
                     } else if !seen.insert(target) {
                         Some(format!("duplicate link: {target}"))
-                    } else if self.nodes.get(target).is_none_or(|n| n.kind != "code") {
+                    } else if self
+                        .nodes
+                        .get(target)
+                        .is_none_or(|n| n.kind != NodeKind::Code)
+                    {
                         Some(format!("target is not a discovered code file: {target}"))
                     } else {
                         None
                     };
                     if let Some(message) = error {
                         diagnostics.push(QueryDiagnostic::new(
-                            "link",
+                            DiagnosticCode::Link,
                             path,
                             Some(annotation.line),
                             message,

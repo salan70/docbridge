@@ -1,6 +1,9 @@
 use crate::{
     config,
-    output::{ContentBlock, ContentReference, Edge, Graph, Node, QueryDiagnostic, Region},
+    output::{
+        ContentBlock, ContentReference, DiagnosticCode, Edge, Graph, Node, NodeKind,
+        QueryDiagnostic, Region,
+    },
     project::{line_at, slug, unmanaged_reasons, Project, Unmanaged},
 };
 use std::{
@@ -93,7 +96,7 @@ fn resolve_selectors(
     diagnostics: &mut Vec<QueryDiagnostic>,
 ) -> Selection {
     let mut selection = Selection::default();
-    let eligible = |node: &&Node| !sections_only || node.kind == "section";
+    let eligible = |node: &&Node| !sections_only || node.kind == NodeKind::Section;
     if selectors.is_empty() {
         selection.nodes.extend(
             project
@@ -108,7 +111,12 @@ fn resolve_selectors(
         let normalized = match normalize_selector(&project.root, input) {
             Ok(path) => path,
             Err(error) => {
-                diagnostics.push(QueryDiagnostic::new("selector", input, None, error));
+                diagnostics.push(QueryDiagnostic::new(
+                    DiagnosticCode::Selector,
+                    input,
+                    None,
+                    error,
+                ));
                 continue;
             }
         };
@@ -118,7 +126,7 @@ fn resolve_selectors(
             .map_or((selector, None), |(p, s)| (p, Some(s)));
         if sections_only && section.is_some() {
             diagnostics.push(QueryDiagnostic::new(
-                "selector",
+                DiagnosticCode::Selector,
                 path,
                 None,
                 format!("--sections accepts file selectors, not section selectors: {selector}"),
@@ -134,13 +142,18 @@ fn resolve_selectors(
             path,
             path.contains('*') || (path == "." && Path::new(input).is_absolute()),
         ) {
-            diagnostics.push(QueryDiagnostic::new("selector", path, None, e));
+            diagnostics.push(QueryDiagnostic::new(
+                DiagnosticCode::Selector,
+                path,
+                None,
+                e,
+            ));
             continue;
         }
         if let Some(fragment) = section {
             if path.contains('*') {
                 diagnostics.push(QueryDiagnostic::new(
-                    "selector",
+                    DiagnosticCode::Selector,
                     path,
                     None,
                     format!("section does not exist: {selector}"),
@@ -149,7 +162,7 @@ fn resolve_selectors(
                 if !ignore_unmanaged || project.manages(path) {
                     if project.manages(path) || directory(&project.root, path) {
                         let mut diagnostic = QueryDiagnostic::new(
-                            "selector",
+                            DiagnosticCode::Selector,
                             path,
                             None,
                             format!("section does not exist: {selector}"),
@@ -158,7 +171,7 @@ fn resolve_selectors(
                         diagnostics.push(diagnostic);
                     } else {
                         diagnostics.push(QueryDiagnostic::new(
-                            "selector",
+                            DiagnosticCode::Selector,
                             path,
                             None,
                             unmanaged_message(project, path),
@@ -214,7 +227,7 @@ fn resolve_selectors(
             );
         } else if !ignore_unmanaged || project.manages(path) {
             diagnostics.push(QueryDiagnostic::new(
-                "selector",
+                DiagnosticCode::Selector,
                 path,
                 None,
                 unmanaged_message(project, path),
@@ -320,9 +333,7 @@ fn graph(
         node.selected = selected.contains(&node.id);
     }
     nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
-    diagnostics.sort_by(|a, b| {
-        (&a.path, a.line, &a.code, &a.message).cmp(&(&b.path, b.line, &b.code, &b.message))
-    });
+    diagnostics.sort_by(QueryDiagnostic::output_order);
     diagnostics.dedup();
     let complete = project.complete && diagnostics.is_empty();
     let contents = include_content.then(|| content_blocks(project, &mut nodes));
@@ -471,7 +482,7 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
     let linked: BTreeSet<_> = project.edges.iter().map(|e| e.source.as_str()).collect();
     let linked_code: BTreeSet<_> = project.edges.iter().map(|e| e.target.as_str()).collect();
     let mut nodes = Vec::new();
-    for node in project.nodes.values().filter(|n| n.kind == "code") {
+    for node in project.nodes.values().filter(|n| n.kind == NodeKind::Code) {
         if !linked_code.contains(node.id.as_str()) {
             nodes.push(node.clone());
         }
@@ -483,7 +494,7 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
         let mut sections: Vec<_> = project
             .nodes
             .values()
-            .filter(|n| n.path == *path && n.kind == "section")
+            .filter(|n| n.path == *path && n.kind == NodeKind::Section)
             .collect();
         sections.sort_by_key(|n| n.line);
         let mut regions: BTreeMap<String, Node> = BTreeMap::new();
@@ -541,7 +552,7 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
         if meaningful(&file.text[..end]) {
             nodes.push(Node {
                 id: format!("{path}#@preamble"),
-                kind: "preamble".into(),
+                kind: NodeKind::Preamble,
                 path: path.clone(),
                 title: Some("Document preamble".into()),
                 level: None,
@@ -570,9 +581,7 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
     }
     let mut nodes = keep_selected(nodes, &selection);
     nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
-    diagnostics.sort_by(|a, b| {
-        (&a.path, a.line, &a.code, &a.message).cmp(&(&b.path, b.line, &b.code, &b.message))
-    });
+    diagnostics.sort_by(QueryDiagnostic::output_order);
     diagnostics.dedup();
     let complete = project.complete && diagnostics.is_empty();
     Graph {
