@@ -1,4 +1,4 @@
-use serde::{Serialize, Serializer};
+use serde::{ser::SerializeStruct, Serialize, Serializer};
 use std::{cmp::Ordering, fmt};
 
 /// The diagnostic codes of the public contract.
@@ -74,13 +74,71 @@ impl QueryDiagnostic {
             candidates: Vec::new(),
         }
     }
+}
 
-    /// By path, line, code, and message, so output is deterministic.
-    pub(crate) fn output_order(&self, other: &Self) -> Ordering {
-        fn key(d: &QueryDiagnostic) -> (&str, Option<usize>, &str, &str) {
-            (&d.path, d.line, d.code.as_str(), &d.message)
+/// The output order: by path, line, code, and message.
+impl Ord for QueryDiagnostic {
+    fn cmp(&self, other: &Self) -> Ordering {
+        fn key(d: &QueryDiagnostic) -> (&str, Option<usize>, &str, &str, &[String]) {
+            (&d.path, d.line, d.code.as_str(), &d.message, &d.candidates)
         }
         key(self).cmp(&key(other))
+    }
+}
+
+impl PartialOrd for QueryDiagnostic {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// The problems behind a result, in output order. Serializes as
+/// the fields `diagnostics` and `complete`, so the two cannot disagree.
+#[derive(Debug, Clone, Default)]
+pub struct Diagnostics(Vec<QueryDiagnostic>);
+
+impl Diagnostics {
+    pub(crate) fn push(&mut self, diagnostic: QueryDiagnostic) {
+        let at = self.0.partition_point(|other| *other <= diagnostic);
+        self.0.insert(at, diagnostic);
+    }
+
+    pub(crate) fn extend(&mut self, other: Self) {
+        self.0.extend(other.0);
+        self.0.sort();
+    }
+
+    /// Removes repeats, such as those of two selectors that name one path.
+    pub(crate) fn dedup(&mut self) {
+        self.0.dedup();
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &QueryDiagnostic> {
+        self.0.iter()
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether the result misses nothing, which is when no problem was found.
+    pub(crate) fn complete(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl From<QueryDiagnostic> for Diagnostics {
+    fn from(diagnostic: QueryDiagnostic) -> Self {
+        Self(vec![diagnostic])
+    }
+}
+
+impl Serialize for Diagnostics {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_struct("Diagnostics", 2)?;
+        fields.serialize_field("diagnostics", &self.0)?;
+        fields.serialize_field("complete", &self.complete())?;
+        fields.end()
     }
 }
 
@@ -152,8 +210,8 @@ pub struct ContentBlock {
 pub struct Graph {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
-    pub diagnostics: Vec<QueryDiagnostic>,
-    pub complete: bool,
+    #[serde(flatten)]
+    pub diagnostics: Diagnostics,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contents: Option<Vec<ContentBlock>>,
 }
