@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `links` and `unlinked` accept absolute selectors within the project root.
 - The Automation and Migration guides now show how to review changed files
   in one query and request full text only when needed.
 
