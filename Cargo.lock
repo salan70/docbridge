@@ -53,7 +53,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "docbridge"
+name = "kokoronome"
 version = "0.18.0"
 dependencies = [
  "serde",

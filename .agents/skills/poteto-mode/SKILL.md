@@ -110,7 +110,7 @@ Match the task to a playbook and open its steps at `playbooks/<title>.md`, with 
 Investigation, Bug fix, Perf issue, Hillclimb, Runtime forensics, Trace forensics, Feature, Refactoring, Prototype, Visual parity, Authoring a skill, Eval, Babysit, Shipping, Autonomous run, Autopilot-full, Autopilot-stack, Session pickup, Pause safely, Multi-phase plan, Worktree cleanup, Opening a PR.
 
 <!-- pstack project overlay: tool/pstack/overlays/poteto-mode.md -->
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Edit `tool/pstack/overlays/poteto-mode.md`, not this section. Read `.agents/rules/pstack.md` first. Its rules (paths, models, Git, autonomy, cost) apply to this skill and every playbook. Where this section conflicts with the text above, this section wins.
 

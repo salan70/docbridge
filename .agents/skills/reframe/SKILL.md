@@ -16,7 +16,7 @@ If their description could name more than one problem, first list the two or thr
 Open every link and confirm it uses the term that way. Cut any citation you can't confirm. No padding.
 
 <!-- pstack project overlay: tool/pstack/overlays/reframe.md -->
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Read `.agents/rules/pstack.md` first; it overrides this skill.
 

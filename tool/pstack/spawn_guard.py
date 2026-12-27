@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook that advises when a subagent spawn omits its model or effort.
 
-Origin: written by the repository owner for another project and adapted for DocBridge.
+Origin: written by the repository owner for another project and adapted for Kokoronome.
 It is covered by this repository's LICENSE.
 
 The hook reads the hook JSON from stdin and always exits 0. A spawn that would silently inherit

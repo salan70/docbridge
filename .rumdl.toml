@@ -1,7 +1,7 @@
 [global]
 disable = ["MD013", "MD024", "MD041", "MD048"]
 exclude = [
-  "crates/docbridge/tests/fixtures/**",
+  "crates/kokoronome/tests/fixtures/**",
   ".agents/skills/architect/**",
   ".agents/skills/arena/**",
   ".agents/skills/benchmark-checklist/**",

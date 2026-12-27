@@ -47,7 +47,7 @@ fn execute(
             .map_err(|e| (1, e)),
         _ => Err((
             2,
-            "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check DOCBRIDGE_BINARY | \
+            "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check KOKORONOME_BINARY | \
              xtask commit-message FILE | xtask content-check"
                 .into(),
         )),

@@ -39,7 +39,7 @@ In a thread for design, investigation, or a new feature, run the light version o
 
 ## Stack
 
-DocBridge is a Rust CLI and a Cargo workspace. Read TypeScript, React, or Electron examples in a skill as their Rust equivalents. Commands and verification follow `docs/contributing/README.md`: use the `justfile` recipes, test first for logic changes (also where the `tdd` skill would let you skip the failing test), and run `just verify` before you report completion. A prototype is a throwaway script in the scratchpad, never inside `crates/`.
+Kokoronome is a Rust CLI and a Cargo workspace. Read TypeScript, React, or Electron examples in a skill as their Rust equivalents. Commands and verification follow `docs/contributing/README.md`: use the `justfile` recipes, test first for logic changes (also where the `tdd` skill would let you skip the failing test), and run `just verify` before you report completion. A prototype is a throwaway script in the scratchpad, never inside `crates/`.
 
 ## Git and PRs
 

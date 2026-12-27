@@ -4,7 +4,7 @@ Two optional files hold `<name>: <value>` lines that replace the committed line 
 one for every repository on this machine, and one for this repository, stored in the git common
 directory so that every worktree shares it. Reading never creates a file.
 
-Origin: written by the repository owner for another project and adapted for DocBridge.
+Origin: written by the repository owner for another project and adapted for Kokoronome.
 It is covered by this repository's LICENSE.
 """
 from pathlib import Path

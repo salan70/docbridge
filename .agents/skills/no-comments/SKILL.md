@@ -24,7 +24,7 @@ Use the caller's files or diff. Otherwise use the current diff against the base 
 6. Report the deletion count, restored comments, reruns, architect sketch, fixes, encoding offers, encodings, unenforced constraints, and other open work.
 
 <!-- pstack project overlay: tool/pstack/overlays/no-comments.md -->
-## Project overrides (DocBridge)
+## Project overrides (Kokoronome)
 
 Read `.agents/rules/pstack.md` first; it overrides this skill.
 

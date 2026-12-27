@@ -2,7 +2,7 @@
   "endOfLine": "lf",
   "ignorePatterns": [
     ".claude/settings.local.json",
-    "crates/docbridge/tests/fixtures/**",
+    "crates/kokoronome/tests/fixtures/**",
     ".agents/skills/architect/**",
     ".agents/skills/arena/**",
     ".agents/skills/benchmark-checklist/**",

@@ -14,5 +14,5 @@ Vendored upstream content (MIT)
 
 Repository-authored files (covered by this repository's LICENSE)
   pstack.py, local_models.py, spawn_guard.py, their test_*.py files, overlays/*.md
-  Origin: written by the repository owner for another, private project and adapted for DocBridge.
+  Origin: written by the repository owner for another, private project and adapted for Kokoronome.
   The adaptation removed project-specific paths and text and translated the messages to English.

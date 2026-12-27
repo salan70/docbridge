@@ -1,6 +1,6 @@
-# DocBridge
+# Kokoronome
 
-DocBridge links Markdown sections to the code files that implement them, and
+Kokoronome links Markdown sections to the code files that implement them, and
 checks that the links hold. Put a comment before a heading:
 
 ```markdown
@@ -18,24 +18,39 @@ is for you or your coding agent to review.
 ## Install
 
 - Download the executable for your platform from
-  [GitHub Releases](https://github.com/salan70/docbridge/releases), make it
+  [GitHub Releases](https://github.com/salan70/kokoronome/releases), make it
   executable, and put it on your `PATH`.
-- Nix: `nix profile install github:salan70/docbridge`
+- Nix: `nix profile install github:salan70/kokoronome`
 - Rust 1.83 or later:
-  `cargo install --locked --git https://github.com/salan70/docbridge docbridge`
+  `cargo install --locked --git https://github.com/salan70/kokoronome kokoronome`
 
 You can [verify a download](docs/specs/contracts.md#release-integrity).
-If you used the npm package (0.16.0 or earlier), follow the
-[migration guide](https://github.com/salan70/docbridge/blob/f6621133f1d49614a1ee4f350d07fd93c446984e/crates/docbridge/guides/migration.md).
+
+### Upgrade from DocBridge
+
+Kokoronome was named DocBridge up to version 0.18.0. It does not read the old
+file names, so change your project once. Your `@code` lines stay as they are.
+
+1. Rename `docbridge.config.json` to `kokoronome.config.json`.
+2. Delete `.agents/skills/docbridge/`, and `.claude/skills/docbridge/` if you
+   have it. Do not run `docbridge deinit`, because it also removes your `@code`
+   lines.
+3. Run `kokoronome init`, with `--claude` if you use `.claude/skills/`. It keeps
+   your configuration and installs the renamed Skill.
+4. Replace `docbridge` with `kokoronome` in CI, Git hooks, scripts, and agent
+   instructions, and uninstall the old executable.
+
+If you used the npm package `docbridge` (0.16.0 or earlier), first follow the
+[migration guide](https://github.com/salan70/kokoronome/blob/f6621133f1d49614a1ee4f350d07fd93c446984e/crates/docbridge/guides/migration.md).
 
 ## Use
 
 ```sh
-docbridge init                # propose a configuration
-docbridge validate            # check the links
-docbridge links src/auth.ts   # show the sections linked to a file
-docbridge unlinked            # list code and sections without a link
-docbridge docs                # read the guides for your version
+kokoronome init                # propose a configuration
+kokoronome validate            # check the links
+kokoronome links src/auth.ts   # show the sections linked to a file
+kokoronome unlinked            # list code and sections without a link
+kokoronome docs                # read the guides for your version
 ```
 
 ## Contributing

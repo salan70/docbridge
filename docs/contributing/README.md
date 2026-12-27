@@ -1,4 +1,4 @@
-# Contributing to DocBridge
+# Contributing to Kokoronome
 
 You need no secret, cloud account, or private repository to build, test, or open a pull request.
 Open an issue first only for a large change or for an [external resource](#external-resources).
@@ -16,15 +16,15 @@ Without Nix, install the packages that `flake.nix` lists, then run `just setup` 
 
 Run `just verify` before you report a change complete. `just format` fixes formatting.
 
-| If you change                                  | Also run                                    |
-| ---------------------------------------------- | ------------------------------------------- |
-| The Nix package                                | `nix build .#docbridge`, `just flake-check` |
-| `tool/`, agent hook settings, or vendored text | `just agent-check`                          |
-| Dependencies                                   | `just audit`                                |
+| If you change                                  | Also run                                     |
+| ---------------------------------------------- | -------------------------------------------- |
+| The Nix package                                | `nix build .#kokoronome`, `just flake-check` |
+| `tool/`, agent hook settings, or vendored text | `just agent-check`                           |
+| Dependencies                                   | `just audit`                                 |
 
 CI also tests the five release targets natively. A pass on your machine does not cover Windows.
 
-If you change the Skill text in `crates/docbridge/src/lifecycle.rs`, run `cargo run -p docbridge -- init --force --yes` to update the checked-in copy.
+If you change the Skill text in `crates/kokoronome/src/lifecycle.rs`, run `cargo run -p kokoronome -- init --force --yes` to update the checked-in copy.
 
 ### Where a check belongs
 
@@ -75,11 +75,11 @@ Write everything in the repository, and every commit, issue, and pull request, i
 and keep it to what the reader needs.
 State each fact once and link to it. If a type, lint, test, or error message already enforces a rule, do not repeat it in prose.
 
-- [Guides](../../crates/docbridge/guides/) own what a user runs and sees. They ship in the CLI, so they link only to each other.
+- [Guides](../../crates/kokoronome/guides/) own what a user runs and sees. They ship in the CLI, so they link only to each other.
 - [Public contracts](../specs/contracts.md) own JSON shapes, diagnostic codes, and safety rules. Put `@code` links above each section that code implements.
 - Issues own problems, pull requests own results, and `CHANGELOG.md` owns history. Leave released entries unchanged, except that a link to a deleted file points to its last version.
 
-Before you commit, send the changed paths to `just links --stdin --ignore-unmanaged` in one batch, as the [Automation guide](../../crates/docbridge/guides/automation.md) shows.
+Before you commit, send the changed paths to `just links --stdin --ignore-unmanaged` in one batch, as the [Automation guide](../../crates/kokoronome/guides/automation.md) shows.
 Read both sides of each link and update the one that is wrong. A nonzero exit code means that the list is incomplete.
 
 ### Code comments
@@ -117,8 +117,8 @@ This section is for maintainers who run Claude Code in the cloud. Give the envir
 
 ```sh
 export PATH="/nix/var/nix/profiles/default/bin:$PATH"
-if [ -f docbridge/flake.nix ]; then
-  (cd docbridge && nix develop -c cargo fetch --locked) || echo "docbridge setup failed" >&2
+if [ -f kokoronome/flake.nix ]; then
+  (cd kokoronome && nix develop -c cargo fetch --locked) || echo "kokoronome setup failed" >&2
 fi
 ```
 
