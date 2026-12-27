@@ -9,9 +9,20 @@ Contributor procedures are owned by [Contributor guide](docs/contributing/README
 ## Environment
 
 - Keep dependencies minimal and pinned through `Cargo.lock`.
-- Use the `justfile` recipes. If `just` is missing or the shell is stale
-  (including when `IN_NIX_SHELL` is set), prefix the command with `nix develop -c`.
+- Use the `justfile` recipes. Check for `just` and the tools the recipe needs
+  once per shell. If a tool is missing or the shell is stale, use
+  `nix develop -c` even when `IN_NIX_SHELL` is set.
+- Before a network request or a write, check the session's permissions for
+  that operation. If access is denied, resolve the cause before retrying.
 - In this checkout, `cargo run -p docbridge --` replaces `docbridge`.
+
+## Batch reads
+
+- For changed files, follow the [link review procedure](docs/contributing/README.md#documentation).
+- For recent GitHub Actions runs, fetch the list once and filter it locally.
+  For example, `gh api 'repos/{owner}/{repo}/actions/runs?per_page=20' --jq '.workflow_runs[] | [.id, .head_sha, .status, .conclusion] | @tsv'`
+  shows the latest 20 runs. For a full time window, filter by `created` and
+  use `--paginate`. Fetch individual jobs or logs only when you need details.
 
 ## Rules
 

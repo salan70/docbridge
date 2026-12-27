@@ -39,8 +39,7 @@ fn execute(
         Some("skill-check") if args.len() == 2 => {
             skill_check::check(root, &root.join(&args[1]), runner).map_err(|e| (1, e))
         }
-        Some("commit-message") if args.len() == 2 => read(&root.join(&args[1]))
-            .and_then(|message| commit_message::check(&message))
+        Some("commit-message") if args.len() == 2 => commit_message::check_file(root, &args[1])
             .map(|()| String::new())
             .map_err(|e| (1, e)),
         Some("content-check") if args.len() == 1 => content_check::check(root, runner)

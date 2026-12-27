@@ -1,5 +1,4 @@
-//! Checks a commit message against the subject format in
-//! `docs/contributing/README.md`. The `commit-msg` Git hook runs it.
+use std::{fs::File, path::Path, process::Command};
 
 /// Each commit type with its gitmoji, without the emoji variation selector.
 const TYPES: [(&str, &str); 11] = [
@@ -18,10 +17,24 @@ const TYPES: [(&str, &str); 11] = [
 /// Subjects that Git writes itself.
 const GENERATED: [&str; 5] = ["Merge ", "Revert ", "fixup! ", "squash! ", "amend! "];
 
-pub fn check(message: &str) -> Result<(), String> {
+pub fn check_file(root: &Path, path: &str) -> Result<(), String> {
+    let file = File::open(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["stripspace", "--strip-comments"])
+        .stdin(file)
+        .output()
+        .map_err(|e| format!("git stripspace: {e}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    check(std::str::from_utf8(&output.stdout).map_err(|e| e.to_string())?)
+}
+
+fn check(message: &str) -> Result<(), String> {
     let subject = message
         .lines()
-        .find(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        .next()
         .ok_or("the commit message has no subject")?;
     if GENERATED.iter().any(|prefix| subject.starts_with(prefix)) {
         return Ok(());
@@ -90,15 +103,9 @@ mod tests {
     }
 
     #[test]
-    fn leading_comments_and_blank_lines_are_not_the_subject() {
-        assert_eq!(check("\n# comment\n📝 docs: explain it\n"), Ok(()));
-    }
-
-    #[test]
     fn violations_name_the_problem() {
         for (subject, problem) in [
             ("", "no subject"),
-            ("# only a comment\n", "no subject"),
             ("add a command", "`<gitmoji> <type>"),
             ("feat: add a command", "`<gitmoji> <type>"),
             ("✨ feat add a command", "`<gitmoji> <type>"),
