@@ -95,7 +95,7 @@ mod tests {
             "♻️ refactor: split the module",
             "♻ refactor: split the module",
             "⚡️ perf!: drop the cache",
-            "🔧 chore(pstack)!: move the pin\n\nBody text.",
+            "🔧 chore(deps)!: move the pin\n\nBody text.",
             "Merge branch 'main' into feat/x",
             "Revert \"✨ feat: add a command\"",
             "Reapply \"✨ feat: add a command\"",
