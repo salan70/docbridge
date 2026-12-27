@@ -76,5 +76,6 @@ and the text rendering of a graph.
 
 ## Repository automation
 
-`xtask` owns `release`. Both crates inherit the root `Cargo.toml`
+`xtask` owns `release`, the `skill-check` comparison, and the `commit-msg` hook's
+subject check. Both crates inherit the root `Cargo.toml`
 `[workspace.package]` version, the only version `release` sets.

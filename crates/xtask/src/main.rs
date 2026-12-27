@@ -1,4 +1,5 @@
 use std::{path::Path, process::Command};
+mod commit_message;
 mod release;
 mod skill_check;
 
@@ -37,9 +38,15 @@ fn execute(
         Some("skill-check") if args.len() == 2 => {
             skill_check::check(root, &root.join(&args[1]), runner).map_err(|e| (1, e))
         }
+        Some("commit-message") if args.len() == 2 => read(&root.join(&args[1]))
+            .and_then(|message| commit_message::check(&message))
+            .map(|()| String::new())
+            .map_err(|e| (1, e)),
         _ => Err((
             2,
-            "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check DOCBRIDGE_BINARY".into(),
+            "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check DOCBRIDGE_BINARY | \
+             xtask commit-message FILE"
+                .into(),
         )),
     }
 }
@@ -49,6 +56,7 @@ fn main() {
         .map_err(|e| (1, e.to_string()))
         .and_then(|root| execute(&args, &root, &mut System));
     match result {
+        Ok(s) if s.is_empty() => {}
         Ok(s) => println!("{s}"),
         Err((code, message)) => {
             eprintln!("{message}");

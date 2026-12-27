@@ -56,8 +56,12 @@ lint-shell:
 lint-actions:
     actionlint
 
+# Root ignores file permission bits, so tests of unreadable files would fail in
+# a container that runs as root. Dropping these capabilities restores the bits.
+unprivileged := if `id -u` == "0" { "setpriv --bounding-set=-dac_override,-dac_read_search" } else { "" }
+
 test:
-    cargo test --workspace --locked --target-dir {{ target_dir }}
+    {{ unprivileged }} cargo test --workspace --locked --target-dir {{ target_dir }}
 
 # Validate this repository's own links with the CLI built from this checkout.
 validate:
@@ -82,13 +86,22 @@ skill-check:
 # Offline, read-only gate that CI runs.
 verify: format-check lint test validate skill-check
 
-# Check the vendored pstack skills against the pinned SHA-256 values. Not part of `verify`; needs python3.
-pstack-status:
+# Check the agent tooling: the vendored skills against their pinned SHA-256
+# values, and the tests of the pstack scripts and agent hooks. Not part of
+# `verify`, because it needs python3; CI runs it.
+agent-check:
     python3 tool/pstack/pstack.py status
-
-# Run the offline tests of the pstack tooling. Not part of `verify`; needs python3.
-pstack-test:
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tool/pstack
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tool/hooks
+
+# Check Cargo.lock against the RustSec advisories. Needs network access.
+audit:
+    nix shell --inputs-from . nixpkgs#cargo-audit -c cargo-audit audit
+
+# Check a commit message file, as the commit-msg hook does.
+[private]
+commit-message FILE:
+    @cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- commit-message {{ quote(FILE) }}
 
 # Build the release binary for this machine.
 build:

@@ -6,17 +6,17 @@ Setup, pull request conventions, and documentation policy for DocBridge contribu
 
 Use the pinned Nix flake shell (`direnv allow` or `nix develop`). It provides the
 toolchain pinned by `rust-toolchain.toml`, `just`, and every formatter and linter
-in the shared quality gate. Then run:
+in the shared quality gate. `just doctor` confirms that the required tools are
+visible.
 
-```sh
-just setup
-just doctor
-```
+Entering the shell sets `core.hooksPath` to `.githooks` when it is unset, so the
+Git hooks also run in a fresh clone or container. Without Nix, run `just setup`.
 
-`just setup` sets `core.hooksPath` to `.githooks`; the pre-commit hook runs only
-the fast read-only checks, `just format-check` and `just validate`, over the
-working tree, not only the staged snapshot, and never modifies files.
-`just doctor` confirms that the required tools are visible.
+- `pre-commit` runs only the fast read-only checks, `just format-check` and
+  `just validate`, over the working tree, not only the staged snapshot, and never
+  modifies files.
+- `commit-msg` checks the subject format in
+  [Git and pull requests](#git-and-pull-requests).
 
 Without Nix, `flake.nix` is the authoritative tool list; install all of its
 packages yourself. The repository does not maintain a second set of unpinned
@@ -57,9 +57,16 @@ Run additional checks when the affected area requires them:
 | ------------------- | ------------------------------------------- |
 | Nix package         | `nix build .#docbridge`, `just flake-check` |
 | Repository coverage | `just unlinked`                             |
+| Agent tooling       | `just agent-check`                          |
+| Dependencies        | `just audit`                                |
 
-CI runs `just verify`, and lints, tests, builds, and smoke-runs the five release
-targets natively; see [Releasing](releasing.md).
+CI runs `just verify` and `just agent-check`, and lints, tests, builds, and
+smoke-runs the five release targets natively; see [Releasing](releasing.md). A
+weekly workflow runs `just audit`, which checks `Cargo.lock` against the RustSec
+advisories.
+
+`just test` drops the capabilities that let root ignore file permissions, so the
+tests of unreadable files also hold in a container that runs as root.
 
 If a command must be run outside an activated shell, prefix it with
 `nix develop -c`.
@@ -116,13 +123,28 @@ described in [Releasing](releasing.md#releasing-1).
 `tool/pstack/NOTICE` records provenance; `tool/pstack/upstream/` holds the upstream licenses and vendored reference files such as the harness doc and the `comment-sicko` brief.
 Everything in `tool/pstack/` uses only the Python 3 standard library.
 
-- `just pstack-status` verifies the vendored files offline, and `just pstack-test` runs the tooling tests. Neither belongs to `just verify`.
+- `just agent-check` verifies the vendored files offline and runs the tooling tests. It needs `python3`, so it is not part of `just verify`; CI runs both.
 - Never edit a vendored file. `python3 tool/pstack/pstack.py sync` restores every file from the pin and needs network access.
 - The formatters skip the vendored skills. `.oxfmtrc.json` and `.rumdl.toml` list each one, because reformatting breaks the hashes. A new vendored skill needs its own entry, with the approval that `AGENTS.md` requires.
 - To move the pin, run `python3 tool/pstack/pstack.py propose-update --pin <40-character SHA> --output <file>`. It writes a candidate manifest and lists the added, changed, and removed files. Review them, replace `manifest.json`, then run `sync` and `status`.
 - A project overlay lives in `tool/pstack/overlays/` and is registered under `overlays` in the manifest. `sync` appends it after a `<!-- pstack project overlay: ... -->` marker. Change the overlay, never the vendored text.
 - `.agents/rules/pstack.md` holds the rules that override the vendored skills. `.agents/rules/pstack-models.md` maps work to a model level (`high`, `mid`, `low`) and an effort range per provider: pick the level by the difficulty of the work, then an effort inside its range.
-- `.claude/settings.json` runs `tool/pstack/spawn_guard.py` before a Claude Code subagent starts. It blocks a spawn whose model or effort is missing or outside the table. It does nothing when `python3` or the script is missing.
+- Personal model choices stay outside git; see [Overrides](../../.agents/rules/pstack-models.md#overrides).
+
+## Agent hooks
+
+`.claude/settings.json` and `.codex/hooks.json` register the same hooks for Claude Code and Codex.
+Every hook does nothing when `python3` or its script is missing, and a failure inside a hook never blocks the agent.
+Codex asks you to trust the project hooks once, through `/hooks`.
+
+| Hook                          | Effect                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `tool/hooks/command_guard.py` | Blocks shell commands that bypass the Git hooks, force-push, run `git reset --hard`, or publish a release |
+| `tool/pstack/spawn_guard.py`  | Advises when a subagent spawn omits its model or effort                                                   |
+| `pstack.py models show`       | Adds the personal model overrides to a new Claude Code session                                            |
+
+The command guard reads the command text only. It catches slips and is not a permission boundary; branch protection and the `release` environment are.
+Add a rule there only when GitHub cannot enforce it on the server, and add its blocked and allowed examples to `tool/hooks/test_command_guard.py`.
 
 ## Documentation
 
@@ -135,6 +157,7 @@ Issues own problems and acceptance criteria; PRs own delivered results and verif
 | `AGENTS.md`                         | Agent rules loaded every session                   |
 | `.agents/skills/git-workflow/`      | Agent git procedure: branch, push, merge, clean up |
 | `.agents/rules/`                    | pstack override rules and model table              |
+| `tool/hooks/`                       | Command guard for agent shell commands             |
 | `README.md`                         | Installation, readiness, and routes to guides      |
 | `crates/docbridge/guides/`          | Canonical offline user tasks                       |
 | `docs/specs/vnext-contracts.md`     | Single developer behavior contract                 |

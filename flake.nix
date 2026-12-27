@@ -84,6 +84,14 @@
             (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
             pkgs.shellcheck
           ];
+          # Turn on the checked-in Git hooks in a fresh clone or container. An
+          # existing `core.hooksPath` is the contributor's choice and stays.
+          shellHook = ''
+            if [ -f .githooks/pre-commit ] && [ -f crates/docbridge/Cargo.toml ] &&
+              [ -z "$(git config core.hooksPath 2>/dev/null)" ]; then
+              git config core.hooksPath .githooks || true
+            fi
+          '';
         };
       });
 
