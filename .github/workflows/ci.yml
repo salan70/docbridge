@@ -65,7 +65,11 @@ jobs:
           class="$(target/debug/xtask merge-class "$BASE" "$HEAD" 2>&1)" || class="unknown
           $class"
           echo "::notice title=Merge class::$(head -n 1 <<<"$class")"
-          printf '%s\n' '## Merge class' '' '````text' "$class" '````' >>"$GITHUB_STEP_SUMMARY"
+          # Indent every line, because a file name could close a fenced block.
+          {
+            printf '%s\n\n' '## Merge class'
+            tr '\r' ' ' <<<"$class" | sed 's/^/    /'
+          } >>"$GITHUB_STEP_SUMMARY"
 
   # Preserve the branch-protection check name while the expensive work runs in
   # parallel. This job succeeds only when all required workloads succeed.

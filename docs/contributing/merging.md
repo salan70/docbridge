@@ -28,7 +28,7 @@ If `main` moved, merge it into the branch and check the conditions again.
 - a breaking change, fewer tests than before, or a new lint or formatter suppression
 - any path that the command does not know
 
-The `merge class` job in CI shows the same result for the head that it ran on. The command judges only what Git records. The reviewer also asks for the owner when a change does one of these without saying so:
+The `merge class` job in CI shows the result for the head and the `main` that it ran on, and does not replace this command. The command judges only what Git records. The reviewer also asks for the owner when a change does one of these without saying so:
 
 - removes or changes the meaning of an option, exit code, diagnostic code, or JSON field
 - removes, disables, or weakens a test, even if it adds another
