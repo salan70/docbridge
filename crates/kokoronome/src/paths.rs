@@ -203,3 +203,76 @@ fn visit(
     }
     Ok(())
 }
+
+// Callers pass a canonical root and stop at the first problem, so only direct
+// calls show that each check here holds without the others.
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    /// A project with `dir/file`, and beside it links to the project and the file.
+    fn project() -> (tempfile::TempDir, PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap().join("project");
+        fs::create_dir_all(root.join("dir")).unwrap();
+        fs::write(root.join("dir/file"), "content").unwrap();
+        symlink(&root, temp.path().join("link")).unwrap();
+        symlink("file", root.join("dir/link")).unwrap();
+        (temp, root)
+    }
+    /// Run `check` while `path` has `mode`.
+    fn with_mode<T>(path: &Path, mode: u32, check: impl FnOnce() -> T) -> T {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        let result = check();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+        result
+    }
+    #[test]
+    fn a_root_that_is_a_link_or_a_file_is_rejected() {
+        let (temp, root) = project();
+        for unsafe_root in [temp.path().join("link"), root.join("dir/file")] {
+            let error = resolve(&unsafe_root, "dir").unwrap_err();
+            assert!(error.contains("unsafe project root"), "{error}");
+            let error = walk(&unsafe_root, &|_| true).err().unwrap();
+            assert!(error.contains("not inspected"), "{error}");
+        }
+    }
+    #[test]
+    fn a_link_as_the_last_component_is_rejected() {
+        let (_temp, root) = project();
+        for error in [
+            resolve(&root, "dir/link").unwrap_err(),
+            read(&root, "dir/link").unwrap_err(),
+            exists(&root, "dir/link").unwrap_err(),
+        ] {
+            assert!(error.contains("symlink/reparse point"), "{error}");
+        }
+    }
+    #[test]
+    fn only_a_regular_file_is_read() {
+        let (_temp, root) = project();
+        assert_eq!(read(&root, "dir/file").unwrap(), b"content");
+        let error = read(&root, "dir").unwrap_err();
+        assert_eq!(error, "not a regular file: dir");
+    }
+    #[test]
+    fn an_entry_that_cannot_be_inspected_is_not_reported_as_missing() {
+        let (_temp, root) = project();
+        assert!(!exists(&root, "dir/missing").unwrap());
+        // Names in the directory can be listed, but not inspected.
+        with_mode(&root.join("dir"), 0o400, || {
+            assert!(resolve(&root, "dir/file").is_err());
+            assert!(exists(&root, "dir/file").is_err());
+        });
+    }
+    #[test]
+    fn an_unreadable_directory_is_skipped_and_an_unreadable_root_is_an_error() {
+        let (_temp, root) = project();
+        let found = with_mode(&root.join("dir"), 0, || walk(&root, &|_| true)).unwrap();
+        assert!(found.files.is_empty());
+        assert_eq!(found.skipped.len(), 1);
+        assert_eq!(found.skipped[0].path, "dir");
+        assert_eq!(found.skipped[0].code, DiagnosticCode::ReadDirectory);
+        assert!(with_mode(&root, 0, || walk(&root, &|_| true)).is_err());
+    }
+}
