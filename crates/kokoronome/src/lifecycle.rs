@@ -387,159 +387,164 @@ fn proposed<'a>(file: &'a str, skipped: &[paths::Skipped], root: bool) -> &'a st
 pub fn init(root: &Path, options: &InitOptions, confirm: &mut dyn FnMut(&str) -> bool) -> Outcome {
     outcome((|| {
         let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
-        let found = paths::walk(&root, &|_| true)?;
-        let mut requested = vec![SKILL_DIRS[0]];
-        if options.claude {
-            requested.push(SKILL_DIRS[1]);
-        }
-        let dirs = effective_dirs(&root, requested)?;
-        // A link inside the managed Skill directory itself is never followed.
-        for skipped in &found.skipped {
-            if skipped.code == DiagnosticCode::UnsafePath
-                && dirs.iter().any(|d| under(&skipped.path, d))
-            {
-                return Err(format!(
-                    "{} is a link inside the managed Skill directory; {LINK_GUIDANCE}",
-                    skipped.path
-                ));
-            }
-        }
-        let mut extensions = BTreeSet::new();
-        let mut paths = BTreeSet::new();
-        let mut docs = BTreeSet::new();
-        let mut skipped_exts = BTreeMap::<String, usize>::new();
-        for file in &found.files {
-            if file.starts_with('.') || file == CONFIG || dirs.iter().any(|d| under(file, d)) {
-                continue;
-            }
-            if file.ends_with(".md") {
-                // A directory stands in for its Markdown files: every Markdown
-                // file under it is included. Root-level files stay literal
-                // entries because "." is a discovery root, not a docs tree.
-                docs.insert(proposed(file, &found.skipped, false).to_string());
-            } else if let Some(ext) = Path::new(file)
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| format!(".{e}"))
-            {
-                if CODE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) {
-                    extensions.insert(ext);
-                    paths.insert(proposed(file, &found.skipped, true).to_string());
-                } else {
-                    *skipped_exts.entry(ext).or_insert(0) += 1;
-                }
-            }
-        }
-        // "." already covers its child directories.
-        if paths.contains(".") {
-            paths.retain(|p| p == ".");
-        }
-        let config = serde_json::to_vec_pretty(&serde_json::json!({"include":{"code":{"paths":paths,"extensions":extensions},"docs":docs}})).map_err(|e| e.to_string())?;
-        let mut changes = Vec::new();
-        let mut report = format!(
-            "Root: {}\nCandidate configuration:\n{}\n",
-            root.display(),
-            String::from_utf8_lossy(&config)
-        );
-        if extensions.is_empty() {
-            report.push_str("No code files proposed.\n");
-        }
-        if !skipped_exts.is_empty() {
-            let mut ranked: Vec<_> = skipped_exts.into_iter().collect();
-            ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            let shown: Vec<String> = ranked
-                .iter()
-                .take(5)
-                .map(|(ext, count)| {
-                    format!("{ext} ({count} file{})", if *count == 1 { "" } else { "s" })
-                })
-                .collect();
-            let mut list = shown.join(", ");
-            if ranked.len() > 5 {
-                list.push_str(&format!(", and {} more", ranked.len() - 5));
-            }
-            report.push_str(&format!(
-                "Skipped extensions: {list}. Add an extension to include.code.extensions by hand to cover these files.\n"
-            ));
-        }
-        for skipped in &found.skipped {
-            report.push_str(&format!(
-                "Skipped during discovery: {} ({})\n",
-                skipped.path, skipped.reason
-            ));
-        }
-        if paths::read_optional(&root, CONFIG)?.is_some() {
-            report.push_str("Preserve existing configuration (including with --force).\n");
-        } else {
-            changes.push(Change {
-                path: CONFIG.into(),
-                before: None,
-                after: Some(config),
-            });
-        }
-        for dir in &dirs {
-            let record = owned(&root, dir)?;
-            let stale = leftovers(&root, &found.files, dir, record.as_ref())?;
-            // A directory that holds no user data is treated as absent.
-            let present =
-                paths::exists(&root, dir)? && !holds_no_user_data(&paths::resolve(&root, dir)?)?;
-            if present && record.is_none() {
-                return Err(format!("unmanaged skill conflict: {dir}; Kokoronome did not install it, so move or delete it, then run kokoronome init again"));
-            }
-            let skill = format!("{dir}/SKILL.md");
-            let existing = paths::read_optional(&root, &skill)?;
-            if existing.is_some() && !record.as_ref().is_some_and(|r| r.contains_key("SKILL.md")) {
-                return Err(format!("unowned skill file: {skill}"));
-            }
-            if existing.is_some() && !options.force {
-                report.push_str(&format!(
-                    "Preserve managed skill {dir}; --force permits replacement.\n"
-                ));
-            } else {
-                let digest = hash(SKILL.as_bytes());
-                let mut record = record.unwrap_or_default();
-                let changed = changes.len();
-                // The record goes first, so a rerun after a failed skill write
-                // still recognizes the directory as owned and finishes the install.
-                if record.get("SKILL.md") != Some(&digest) {
-                    record.insert("SKILL.md".into(), digest);
-                    let marker = format!("{dir}/{RECORD}");
-                    changes.push(Change {
-                        before: paths::read_optional(&root, &marker)?,
-                        path: marker,
-                        after: Some(serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?),
-                    });
-                }
-                if existing.as_deref() != Some(SKILL.as_bytes()) {
-                    changes.push(Change {
-                        path: skill,
-                        before: existing,
-                        after: Some(SKILL.as_bytes().to_vec()),
-                    });
-                }
-                if changes.len() == changed {
-                    report.push_str(&format!("Managed skill already current: {dir}\n"));
-                } else {
-                    report.push_str(&format!("Install managed skill: {dir}\n"));
-                }
-            }
-            for leftover in stale {
-                report.push_str(&format!(
-                    "Remove leftover temporary file: {}\n",
-                    leftover.path
-                ));
-                changes.push(leftover);
-            }
-        }
+        let (mut report, steps) = plan_init(&root, options)?;
         let inspection = format!("{report}Inspection only; no changes. Pass --yes to apply.\n");
         if options.dry_run || !(options.yes || confirm(&inspection)) {
             return Ok(inspection);
         }
-        let steps: Vec<_> = changes.into_iter().map(Step::File).collect();
         apply(&root, &steps)?;
         report.push_str("Initialization complete.\n");
         Ok(report)
     })())
+}
+/// Plan the installation under the canonical `root`: the report to show and the
+/// steps to apply in order. Nothing is written.
+fn plan_init(root: &Path, options: &InitOptions) -> Result<(String, Vec<Step>), String> {
+    let found = paths::walk(root, &|_| true)?;
+    let mut requested = vec![SKILL_DIRS[0]];
+    if options.claude {
+        requested.push(SKILL_DIRS[1]);
+    }
+    let dirs = effective_dirs(root, requested)?;
+    // A link inside the managed Skill directory itself is never followed.
+    for skipped in &found.skipped {
+        if skipped.code == DiagnosticCode::UnsafePath
+            && dirs.iter().any(|d| under(&skipped.path, d))
+        {
+            return Err(format!(
+                "{} is a link inside the managed Skill directory; {LINK_GUIDANCE}",
+                skipped.path
+            ));
+        }
+    }
+    let mut extensions = BTreeSet::new();
+    let mut paths = BTreeSet::new();
+    let mut docs = BTreeSet::new();
+    let mut skipped_exts = BTreeMap::<String, usize>::new();
+    for file in &found.files {
+        if file.starts_with('.') || file == CONFIG || dirs.iter().any(|d| under(file, d)) {
+            continue;
+        }
+        if file.ends_with(".md") {
+            // A directory stands in for its Markdown files: every Markdown
+            // file under it is included. Root-level files stay literal
+            // entries because "." is a discovery root, not a docs tree.
+            docs.insert(proposed(file, &found.skipped, false).to_string());
+        } else if let Some(ext) = Path::new(file)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| format!(".{e}"))
+        {
+            if CODE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()) {
+                extensions.insert(ext);
+                paths.insert(proposed(file, &found.skipped, true).to_string());
+            } else {
+                *skipped_exts.entry(ext).or_insert(0) += 1;
+            }
+        }
+    }
+    // "." already covers its child directories.
+    if paths.contains(".") {
+        paths.retain(|p| p == ".");
+    }
+    let config = serde_json::to_vec_pretty(&serde_json::json!({"include":{"code":{"paths":paths,"extensions":extensions},"docs":docs}})).map_err(|e| e.to_string())?;
+    let mut changes = Vec::new();
+    let mut report = format!(
+        "Root: {}\nCandidate configuration:\n{}\n",
+        root.display(),
+        String::from_utf8_lossy(&config)
+    );
+    if extensions.is_empty() {
+        report.push_str("No code files proposed.\n");
+    }
+    if !skipped_exts.is_empty() {
+        let mut ranked: Vec<_> = skipped_exts.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let shown: Vec<String> = ranked
+            .iter()
+            .take(5)
+            .map(|(ext, count)| {
+                format!("{ext} ({count} file{})", if *count == 1 { "" } else { "s" })
+            })
+            .collect();
+        let mut list = shown.join(", ");
+        if ranked.len() > 5 {
+            list.push_str(&format!(", and {} more", ranked.len() - 5));
+        }
+        report.push_str(&format!(
+                "Skipped extensions: {list}. Add an extension to include.code.extensions by hand to cover these files.\n"
+            ));
+    }
+    for skipped in &found.skipped {
+        report.push_str(&format!(
+            "Skipped during discovery: {} ({})\n",
+            skipped.path, skipped.reason
+        ));
+    }
+    if paths::read_optional(root, CONFIG)?.is_some() {
+        report.push_str("Preserve existing configuration (including with --force).\n");
+    } else {
+        changes.push(Change {
+            path: CONFIG.into(),
+            before: None,
+            after: Some(config),
+        });
+    }
+    for dir in &dirs {
+        let record = owned(root, dir)?;
+        let stale = leftovers(root, &found.files, dir, record.as_ref())?;
+        // A directory that holds no user data is treated as absent.
+        let present =
+            paths::exists(root, dir)? && !holds_no_user_data(&paths::resolve(root, dir)?)?;
+        if present && record.is_none() {
+            return Err(format!("unmanaged skill conflict: {dir}; Kokoronome did not install it, so move or delete it, then run kokoronome init again"));
+        }
+        let skill = format!("{dir}/SKILL.md");
+        let existing = paths::read_optional(root, &skill)?;
+        if existing.is_some() && !record.as_ref().is_some_and(|r| r.contains_key("SKILL.md")) {
+            return Err(format!("unowned skill file: {skill}"));
+        }
+        if existing.is_some() && !options.force {
+            report.push_str(&format!(
+                "Preserve managed skill {dir}; --force permits replacement.\n"
+            ));
+        } else {
+            let digest = hash(SKILL.as_bytes());
+            let mut record = record.unwrap_or_default();
+            let changed = changes.len();
+            // The record goes first, so a rerun after a failed skill write
+            // still recognizes the directory as owned and finishes the install.
+            if record.get("SKILL.md") != Some(&digest) {
+                record.insert("SKILL.md".into(), digest);
+                let marker = format!("{dir}/{RECORD}");
+                changes.push(Change {
+                    before: paths::read_optional(root, &marker)?,
+                    path: marker,
+                    after: Some(serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?),
+                });
+            }
+            if existing.as_deref() != Some(SKILL.as_bytes()) {
+                changes.push(Change {
+                    path: skill,
+                    before: existing,
+                    after: Some(SKILL.as_bytes().to_vec()),
+                });
+            }
+            if changes.len() == changed {
+                report.push_str(&format!("Managed skill already current: {dir}\n"));
+            } else {
+                report.push_str(&format!("Install managed skill: {dir}\n"));
+            }
+        }
+        for leftover in stale {
+            report.push_str(&format!(
+                "Remove leftover temporary file: {}\n",
+                leftover.path
+            ));
+            changes.push(leftover);
+        }
+    }
+    Ok((report, changes.into_iter().map(Step::File).collect()))
 }
 
 /// Write (`after` is `Some`) or remove one file whose content is still `before`.
@@ -942,9 +947,9 @@ fn unique() -> String {
         SERIAL.fetch_add(1, Ordering::Relaxed)
     )
 }
-/// A fresh name that [`is_temp`] recognizes.
-fn temp_name() -> String {
-    format!("{TEMP_PREFIX}{}", unique())
+/// A fresh file in `dir` whose name [`is_temp`] recognizes.
+fn temp_file(dir: &Path) -> PathBuf {
+    dir.join(format!("{TEMP_PREFIX}{}", unique()))
 }
 /// Write or remove one target atomically. New content goes to a temporary
 /// file in the target's directory and is renamed over the target, so the
@@ -963,7 +968,7 @@ fn replace(root: &Path, name: &str, bytes: Option<&[u8]>) -> Result<(), String> 
         .ok()
         .filter(|m| m.is_file())
         .map(|m| m.permissions());
-    let temp = parent.join(temp_name());
+    let temp = temp_file(parent);
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -1070,9 +1075,157 @@ mod tests {
         assert!(error.contains("not a directory"), "{error}");
         assert_eq!(fs::read(root.join("first")).unwrap(), b"original");
     }
+    /// Every path under `root`: a file with its content, a directory with `None`.
+    fn tree(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+        let mut found = BTreeMap::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path.strip_prefix(root).unwrap().to_path_buf();
+                if path.is_dir() {
+                    found.insert(name, None);
+                    pending.push(path);
+                } else {
+                    found.insert(name, Some(fs::read(path).unwrap()));
+                }
+            }
+        }
+        found
+    }
+    /// A project with annotated documentation, code, and empty Skill parents.
+    fn project() -> (tempfile::TempDir, PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        for dir in ["docs", "src", ".agents/skills", ".claude/skills"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("src/a.rs"), "fn a() {}\n").unwrap();
+        for doc in ["docs/one.md", "docs/two.md"] {
+            fs::write(root.join(doc), "<!-- @code src/a.rs -->\n# A\n").unwrap();
+        }
+        (temp, root)
+    }
+    fn install(root: &Path, options: &InitOptions) {
+        let result = init(root, options, &mut |_| false);
+        assert_eq!(result.code, 0, "{}", result.stderr);
+    }
+    fn uninstall(root: &Path) {
+        let result = apply_deinit(&plan_deinit(root).unwrap());
+        assert_eq!(result.code, 0, "{}", result.stderr);
+    }
+    /// Leave `root` as a process killed after `done` steps would. With
+    /// `writing`, it was also writing the next file of a Skill directory; this
+    /// imitates the temporary file that [`replace`] leaves then.
+    fn interrupt(root: &Path, steps: &[Step], done: usize, writing: bool) {
+        apply(root, &steps[..done]).unwrap();
+        if let Some(Step::File(Change {
+            path,
+            after: Some(bytes),
+            ..
+        })) = steps.get(done).filter(|_| writing)
+        {
+            let parent = root.join(path).parent().unwrap().to_path_buf();
+            if SKILL_DIRS.iter().any(|dir| parent == root.join(dir)) {
+                fs::create_dir_all(&parent).unwrap();
+                fs::write(temp_file(&parent), &bytes[..bytes.len() / 2]).unwrap();
+            }
+        }
+    }
+    const ALL: InitOptions = InitOptions {
+        dry_run: false,
+        yes: true,
+        force: true,
+        claude: true,
+    };
+    /// Replace the installed Skill with one from an older version.
+    fn downgrade(root: &Path) {
+        for dir in SKILL_DIRS {
+            let old = b"old skill";
+            fs::write(root.join(dir).join("SKILL.md"), old).unwrap();
+            let record = serde_json::json!({"SKILL.md": hash(old)});
+            fs::write(root.join(dir).join(RECORD), record.to_string()).unwrap();
+        }
+    }
+    #[test]
+    fn init_interrupted_after_any_step_can_be_finished() {
+        for upgrade in [false, true] {
+            let prepare = || {
+                let (temp, root) = project();
+                if upgrade {
+                    install(&root, &ALL);
+                    downgrade(&root);
+                }
+                (temp, root)
+            };
+            let (_temp, finished) = prepare();
+            let count = plan_init(&finished, &ALL).unwrap().1.len();
+            assert_eq!(count, if upgrade { 4 } else { 5 });
+            install(&finished, &ALL);
+            let installed = tree(&finished);
+            for done in 0..=count {
+                for writing in [false, true] {
+                    let case = format!("upgrade {upgrade}, {done} steps, writing {writing}");
+                    let (_temp, root) = prepare();
+                    interrupt(&root, &plan_init(&root, &ALL).unwrap().1, done, writing);
+                    install(&root, &ALL);
+                    assert_eq!(tree(&root), installed, "init again: {case}");
+                }
+            }
+        }
+    }
+    /// An interrupted upgrade is different: the record may already hold the new
+    /// hash, and `deinit` then keeps the old Skill file as an edited one.
+    #[test]
+    fn fresh_init_interrupted_after_any_step_can_be_removed() {
+        let (_temp, finished) = project();
+        let count = plan_init(&finished, &ALL).unwrap().1.len();
+        install(&finished, &ALL);
+        uninstall(&finished);
+        let mut removed = tree(&finished);
+        // Later steps first: only a run that wrote no configuration leaves the
+        // documentation as it was, because deinit then does not know its scope.
+        for done in (0..=count).rev() {
+            for writing in [false, true] {
+                let (_temp, root) = project();
+                if done == 0 {
+                    for doc in ["docs/one.md", "docs/two.md"] {
+                        removed.insert(doc.into(), Some(fs::read(root.join(doc)).unwrap()));
+                    }
+                }
+                interrupt(&root, &plan_init(&root, &ALL).unwrap().1, done, writing);
+                uninstall(&root);
+                assert_eq!(tree(&root), removed, "{done} steps, writing {writing}");
+            }
+        }
+    }
+    #[test]
+    fn deinit_interrupted_after_any_step_can_be_finished() {
+        let prepare = || {
+            let (temp, root) = project();
+            install(&root, &ALL);
+            // An edited Skill file and a user's own file stay.
+            let dir = root.join(SKILL_DIRS[1]);
+            fs::write(dir.join("SKILL.md"), "my edits").unwrap();
+            fs::write(dir.join("extra.txt"), "mine").unwrap();
+            (temp, root)
+        };
+        let (_temp, finished) = prepare();
+        let count = plan_deinit(&finished).unwrap().steps.len();
+        assert!(count >= 6, "{count}");
+        uninstall(&finished);
+        let removed = tree(&finished);
+        for done in 0..=count {
+            let (_temp, root) = prepare();
+            interrupt(&root, &plan_deinit(&root).unwrap().steps, done, false);
+            uninstall(&root);
+            assert_eq!(tree(&root), removed, "{done} steps");
+        }
+    }
     #[test]
     fn only_exact_temporary_file_names_are_recognized() {
-        assert!(is_temp(&temp_name()));
+        let fresh = temp_file(Path::new("dir"));
+        assert!(is_temp(fresh.file_name().unwrap().to_str().unwrap()));
         for name in [
             ".kokoronome-tmp-",
             ".kokoronome-tmp-1-2",
