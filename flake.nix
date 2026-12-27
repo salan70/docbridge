@@ -49,6 +49,8 @@
             ];
           };
           cargoLock.lockFile = ./Cargo.lock;
+          # The `review` tests run Git.
+          nativeCheckInputs = [ pkgs.git ];
           cargoBuildFlags = [
             "--package"
             "docbridge"
