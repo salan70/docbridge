@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+bin="$(mktemp -d)"
+trap 'rm -rf "$bin"' EXIT
+for tool in git env cargo oxfmt nixfmt rustfmt; do
+  ln -s "$(command -v "$tool")" "$bin/$tool"
+done
+printf '%s\n' '#!/bin/sh' 'echo "nix $*"' > "$bin/nix"
+chmod +x "$bin/nix"
+
+run_hook() {
+  IN_NIX_SHELL=impure PATH="$bin" "$BASH" .githooks/pre-commit
+}
+
+output="$(run_hook)"
+[[ "$output" == *"nix develop -c just format-check validate" ]]
+
+printf '%s\n' '#!/bin/sh' 'exit 42' > "$bin/just"
+chmod +x "$bin/just"
+status=0
+run_hook || status=$?
+[[ "$status" == 42 ]]
+
+mv "$bin/rustfmt" "$bin/hidden"
+output="$(run_hook)"
+[[ "$output" == *"nix develop -c just format-check validate" ]]
