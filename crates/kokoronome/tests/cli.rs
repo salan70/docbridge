@@ -458,6 +458,10 @@ fn json_usage_errors_and_invalid_selectors_stay_structured() {
     let (o, v) = p.json(&["links", "--json", "--audit"]);
     assert_eq!(o.status.code(), Some(3));
     assert_eq!(v["complete"], false);
+    let (o, v) = p.json(&["review", "--json", "--audit"]);
+    assert_eq!(o.status.code(), Some(3));
+    assert_eq!(v["candidates"], json!([]));
+    assert_eq!(v["complete"], false);
     for selector in [".", "./src/a.rs", "a?b", "a[b]"] {
         let (o, v) = p.json(&["links", selector, "--json"]);
         assert_eq!(o.status.code(), Some(1), "{selector}");
@@ -475,13 +479,15 @@ fn required_nested_config_fields_and_unsupported_globs_are_rejected() {
         r#"{"include":{"code":{"paths":["src/**x"],"extensions":[".rs"]},"docs":[]}}"#,
         r#"{"include":{"code":{"paths":["../src"],"extensions":[".rs"]},"docs":[]}}"#,
         r#"{"include":{"code":{"paths":[],"extensions":["rs"]},"docs":[]}}"#,
+        r#"{"include":{"code":{"paths":[],"extensions":["."]},"docs":[]}}"#,
+        r#"{"include":{"code":{"paths":[],"extensions":[".r/s"]},"docs":[]}}"#,
     ] {
         p.write("kokoronome.config.json", config);
         assert_eq!(p.run(&["validate"]).status.code(), Some(1), "{config}");
     }
     p.write(
         "kokoronome.config.json",
-        r#"{"include":{"code":{"paths":[],"extensions":[]},"docs":[]}}"#,
+        r#"{"include":{"code":{"paths":[],"extensions":[".c"]},"docs":[]}}"#,
     );
     p.write("src/a.rs", "bad\0");
     p.write("docs/a.md", "<!-- @code missing.rs -->\n# A\n");
@@ -1863,4 +1869,188 @@ fn discovery_prunes_unmanaged_subtrees_before_io() {
     fs::set_permissions(&unmanaged, fs::Permissions::from_mode(0o700)).unwrap();
     assert!(o.status.success(), "{v}");
     assert!(v.to_string().contains("packages/a/src/a.rs"));
+}
+
+#[test]
+fn diagnostics_are_ordered_by_path_line_code_and_message() {
+    let p = project();
+    let broken = "<!-- @code src/none.rs -->\n# A\n";
+    p.write("docs/b.md", broken);
+    p.write(
+        "docs/a.md",
+        &format!("{broken}{}<!-- @code src/late.rs -->\n", "\n".repeat(8)),
+    );
+    let (o, v) = p.json(&[
+        "links",
+        "--json",
+        "docs/b.md#z",
+        "docs/a.md#z",
+        "docs/a.md#y",
+    ]);
+    let found: Vec<_> = v["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| json!([d["path"], d["line"], d["code"], d["message"]]))
+        .collect();
+    let missing = "target is not a discovered code file: src/none.rs";
+    assert_eq!(
+        found,
+        [
+            json!([
+                "docs/a.md",
+                null,
+                "selector",
+                "section does not exist: docs/a.md#y"
+            ]),
+            json!([
+                "docs/a.md",
+                null,
+                "selector",
+                "section does not exist: docs/a.md#z"
+            ]),
+            json!(["docs/a.md", 1, "link", missing]),
+            json!([
+                "docs/a.md",
+                11,
+                "annotation",
+                "DanglingAnnotation: src/late.rs"
+            ]),
+            json!([
+                "docs/b.md",
+                null,
+                "selector",
+                "section does not exist: docs/b.md#z"
+            ]),
+            json!(["docs/b.md", 1, "link", missing]),
+        ]
+    );
+    let stderr = String::from_utf8(o.stderr).unwrap();
+    assert!(
+        stderr.contains(&format!("\ndocs/a.md:1: link: {missing}\n")),
+        "{stderr}"
+    );
+    // The three problems in the files, without those of the selectors.
+    let (_, v) = p.json(&["validate", "--json"]);
+    assert_eq!(v["summary"]["errors"], 3);
+}
+
+#[test]
+fn unlinked_text_indents_each_level_of_children() {
+    let p = project();
+    p.write("docs/a.md", "# A\n## B\n### C\n");
+    let output = p.run(&["unlinked"]);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "docs/a.md#a # A\n  docs/a.md#a/b ## B\n    docs/a.md#a/b/c ### C\n"
+    );
+}
+
+#[test]
+fn init_force_replaces_an_edited_skill() {
+    let p = Project::new();
+    let skill = ".agents/skills/kokoronome/SKILL.md";
+    assert!(p.run(&["init", "--yes"]).status.success());
+    let installed = fs::read_to_string(p.join(skill)).unwrap();
+    p.write(skill, "edited");
+    assert!(p.run(&["init", "--yes"]).status.success());
+    assert_eq!(fs::read_to_string(p.join(skill)).unwrap(), "edited");
+    assert!(p.run(&["init", "--yes", "--force"]).status.success());
+    assert_eq!(fs::read_to_string(p.join(skill)).unwrap(), installed);
+}
+
+#[test]
+fn lines_of_nodes_cover_exactly_their_source() {
+    let p = project();
+    p.write("docs/a.md", "# A\n\n## B\ntext\n# C");
+    p.write("src/a.rs", "one\ntwo\n");
+    p.write("src/empty.rs", "");
+    let (_, v) = p.json(&["links", "--json"]);
+    let lines: Vec<_> = v["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| json!([n["id"], n["line"], n["end_line"]]))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            json!(["docs/a.md#a", 1, 4]),
+            json!(["docs/a.md#a/b", 3, 4]),
+            json!(["docs/a.md#c", 5, 5]),
+            json!(["src/a.rs", 1, 2]),
+            json!(["src/empty.rs", 1, 1]),
+        ]
+    );
+}
+
+#[test]
+fn content_text_ends_each_block_with_one_newline() {
+    let p = project();
+    p.write("src/a.rs", "ends\n");
+    p.write("src/b.rs", "does not");
+    let output = p.run(&["links", "--include-content"]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let (_, contents) = text.split_once("\nContents\n").unwrap();
+    assert_eq!(contents, "src/a.rs:1-1\nends\nsrc/b.rs:1-1\ndoes not\n");
+}
+
+// APFS rejects invalid UTF-8 filenames before discovery can observe them.
+#[cfg(target_os = "linux")]
+#[test]
+fn two_names_that_print_alike_are_two_errors() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let p = project();
+    fs::create_dir(p.join("docs")).unwrap();
+    for name in [b"\xfe.md", b"\xff.md"] {
+        fs::write(p.join("docs").join(OsStr::from_bytes(name)), "").unwrap();
+    }
+    let (_, v) = p.json(&["validate", "--json"]);
+    assert_eq!(v["summary"]["errors"], 2);
+    assert_eq!(v["diagnostics"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn repeated_headings_are_numbered_in_order() {
+    let p = project();
+    p.write("docs/a.md", "# A\n# A\n# A\n# A\n");
+    let output = p.run(&["links", "--sections"]);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "docs/a.md#a # A\ndocs/a.md#a-2 # A\ndocs/a.md#a-3 # A\ndocs/a.md#a-4 # A\n"
+    );
+}
+
+#[test]
+fn content_of_adjacent_sections_stays_in_separate_blocks() {
+    let p = project();
+    p.write("docs/a.md", "# A\n# B\n## C\n");
+    let (_, v) = p.json(&["links", "--sections", "--include-content", "--json"]);
+    let blocks: Vec<_> = v["contents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| json!([b["id"], b["text"]]))
+        .collect();
+    assert_eq!(
+        blocks,
+        [
+            json!(["docs/a.md:1-1", "# A\n"]),
+            json!(["docs/a.md:2-3", "# B\n## C\n"]),
+        ]
+    );
+}
+
+#[test]
+fn an_unlinked_preamble_ends_before_the_first_heading() {
+    let p = project();
+    p.write("docs/a.md", "one\ntwo\n# A\n");
+    let (_, v) = p.json(&["unlinked", "--json"]);
+    let preamble = &v["nodes"][0];
+    assert_eq!(preamble["id"], "docs/a.md#@preamble");
+    assert_eq!(preamble["end_line"], 2);
+    assert_eq!(
+        preamble["regions"],
+        json!([{"start_line": 1, "end_line": 2}])
+    );
 }

@@ -188,3 +188,39 @@ fn html_block_classifier_handles_edge_cases_without_panicking() {
         assert_eq!(lines(&source), expected, "{source:?}");
     }
 }
+
+#[test]
+fn a_target_that_holds_a_comment_marker_is_not_an_annotation() {
+    for target in ["a.rs <!--", "a.rs --> b.rs"] {
+        let doc = parse(&format!("<!-- @code {target} -->\n# A\n"));
+        assert!(doc.sections[0].annotations.is_empty(), "{target}");
+        assert!(doc.diagnostics.is_empty(), "{target}");
+    }
+}
+
+#[test]
+fn only_three_markers_without_a_backtick_after_them_open_a_fence() {
+    for (line, sections) in [
+        ("``", 1),
+        ("```", 0),
+        ("```rust", 0),
+        ("``` a`b", 1),
+        ("~~", 1),
+        ("~~~ a`b", 0),
+    ] {
+        let doc = parse(&format!("{line}\n# A\n"));
+        assert_eq!(doc.sections.len(), sections, "{line}");
+    }
+}
+
+#[test]
+fn a_comment_that_closes_on_its_line_hides_nothing() {
+    for line in [
+        "text <!---->",
+        "text <!-- a --> b",
+        "text <!-- a --> <!-- b -->",
+    ] {
+        let doc = parse(&format!("{line}\n# A\n"));
+        assert_eq!(doc.sections.len(), 1, "{line}");
+    }
+}

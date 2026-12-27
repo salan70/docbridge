@@ -1,8 +1,8 @@
 pub use crate::snapshot::ReviewSource;
 use crate::{
-    output::{DiagnosticCode, Graph, QueryDiagnostic},
+    output::{DiagnosticCode, Diagnostics, Graph, QueryDiagnostic},
     project::Project,
-    query,
+    query::{self, Request},
 };
 use serde_json::json;
 use std::{
@@ -72,18 +72,18 @@ impl Invocation {
     pub fn parse(args: &[String], cwd: &Path) -> Result<Self, Response> {
         Self::parse_inner(args, cwd).map_err(|mut response| {
             if args.iter().any(|arg| arg == "--json") {
-                let diagnostics = vec![QueryDiagnostic::new(
+                let diagnostic = QueryDiagnostic::new(
                     DiagnosticCode::Usage,
                     "",
                     None,
                     response.stderr.trim_end(),
-                )];
+                );
                 response.stdout = if args.first().is_some_and(|s| s == "validate") {
-                    validation_json(&diagnostics, 0, 0, false)
+                    validation_json(&diagnostic.into(), 0, 0)
                 } else if args.first().is_some_and(|s| s == "review") {
-                    serialize(&crate::review::Report::failed(diagnostics))
+                    serialize(&crate::review::Report::failed(diagnostic))
                 } else {
-                    serialize(&failed_graph(diagnostics))
+                    serialize(&failed_graph(diagnostic))
                 };
             }
             response
@@ -285,7 +285,7 @@ pub fn dispatch_with_confirmation(
                     report.text()
                 },
                 stderr: diagnostic_text(&report.diagnostics),
-                exit_code: i32::from(!report.complete),
+                exit_code: i32::from(!report.diagnostics.complete()),
             }
         }
         Invocation::Links {
@@ -294,7 +294,6 @@ pub fn dispatch_with_confirmation(
             include_content,
             sections,
         } => {
-            let ignore_unmanaged = selection.ignore_unmanaged;
             let find = if sections {
                 query::sections
             } else {
@@ -306,37 +305,32 @@ pub fn dispatch_with_confirmation(
                 stdin,
                 include_content,
                 2,
-                |project, selectors| find(project, selectors, include_content, ignore_unmanaged),
+                |project, request| find(project, request, include_content),
             )
         }
         Invocation::Unlinked { read, selection } => {
-            let ignore_unmanaged = selection.ignore_unmanaged;
-            run_query(&read, selection, stdin, false, 1, |project, selectors| {
-                query::unlinked(project, selectors, ignore_unmanaged)
-            })
+            run_query(&read, selection, stdin, false, 1, query::unlinked)
         }
     }
 }
 
 fn validate(read: &ReadOptions) -> Response {
-    let project = match load(read, |diagnostics| {
-        validation_json(&diagnostics, 0, 0, false)
-    }) {
+    let project = match load(read, |diagnostic| validation_json(&diagnostic.into(), 0, 0)) {
         Ok(project) => project,
         Err(response) => return response,
     };
     let (files, links) = (project.files.len(), project.edges.len());
     Response {
         stdout: if read.json {
-            validation_json(&project.diagnostics, files, links, project.complete)
+            validation_json(&project.diagnostics, files, links)
         } else {
             format!(
                 "{files} files, {links} links, {} errors\n",
-                project.diagnostics.len()
+                project.diagnostics.count()
             )
         },
         stderr: diagnostic_text(&project.diagnostics),
-        exit_code: i32::from(!project.complete),
+        exit_code: i32::from(!project.diagnostics.complete()),
     }
 }
 
@@ -348,9 +342,9 @@ fn run_query(
     stdin: &str,
     include_content: bool,
     partial_exit: i32,
-    find: impl FnOnce(&Project, &[String]) -> Graph,
+    find: impl FnOnce(&Project, &Request) -> Graph,
 ) -> Response {
-    let project = match load(read, |diagnostics| serialize(&failed_graph(diagnostics))) {
+    let project = match load(read, |diagnostic| serialize(&failed_graph(diagnostic))) {
         Ok(project) => project,
         Err(response) => return response,
     };
@@ -371,11 +365,14 @@ fn run_query(
             nodes: Vec::new(),
             edges: Vec::new(),
             diagnostics: project.diagnostics.clone(),
-            complete: project.complete,
             contents: include_content.then(Vec::new),
         }
     } else {
-        find(&project, &selectors)
+        let request = Request {
+            selectors,
+            ignore_unmanaged: selection.ignore_unmanaged,
+        };
+        find(&project, &request)
     };
     Response {
         stdout: if read.json {
@@ -384,7 +381,7 @@ fn run_query(
             graph.text(include_content)
         },
         stderr: diagnostic_text(&graph.diagnostics),
-        exit_code: if graph.complete {
+        exit_code: if graph.diagnostics.complete() {
             0
         } else if graph.nodes.is_empty() {
             1
@@ -397,19 +394,19 @@ fn run_query(
 /// Loads the project, or returns the configuration error in the command's own JSON shape.
 fn load(
     read: &ReadOptions,
-    json: impl FnOnce(Vec<QueryDiagnostic>) -> String,
+    json: impl FnOnce(QueryDiagnostic) -> String,
 ) -> Result<Project, Response> {
     Project::load(&read.root).map_err(|message| {
-        let diagnostics = vec![QueryDiagnostic::new(
+        let diagnostic = QueryDiagnostic::new(
             DiagnosticCode::Configuration,
             "kokoronome.config.json",
             None,
             message,
-        )];
+        );
         Response {
-            stderr: diagnostic_text(&diagnostics),
+            stderr: diagnostic_text(&diagnostic.clone().into()),
             stdout: if read.json {
-                json(diagnostics)
+                json(diagnostic)
             } else {
                 String::new()
             },
@@ -418,12 +415,11 @@ fn load(
     })
 }
 
-fn failed_graph(diagnostics: Vec<QueryDiagnostic>) -> Graph {
+fn failed_graph(diagnostic: QueryDiagnostic) -> Graph {
     Graph {
         nodes: Vec::new(),
         edges: Vec::new(),
-        diagnostics,
-        complete: false,
+        diagnostics: diagnostic.into(),
         contents: None,
     }
 }
@@ -451,14 +447,9 @@ pub(crate) fn success(stdout: String) -> Response {
     }
 }
 
-fn validation_json(
-    diagnostics: &[QueryDiagnostic],
-    files: usize,
-    links: usize,
-    complete: bool,
-) -> String {
+fn validation_json(diagnostics: &Diagnostics, files: usize, links: usize) -> String {
     serialize(
-        &json!({"diagnostics":diagnostics,"summary":{"files":files,"links":links,"errors":diagnostics.len(),"complete":complete}}),
+        &json!({"diagnostics":diagnostics.iter().collect::<Vec<_>>(),"summary":{"files":files,"links":links,"errors":diagnostics.count(),"complete":diagnostics.complete()}}),
     )
 }
 
@@ -469,10 +460,10 @@ fn serialize(value: &impl serde::Serialize) -> String {
     )
 }
 
-fn diagnostic_text(diagnostics: &[QueryDiagnostic]) -> String {
+fn diagnostic_text(diagnostics: &Diagnostics) -> String {
     use std::fmt::Write;
     let mut out = String::new();
-    for d in diagnostics {
+    for d in diagnostics.iter() {
         writeln!(
             out,
             "{}{}: {}: {}",

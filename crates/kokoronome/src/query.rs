@@ -1,11 +1,11 @@
 use crate::{
     config::{self, PathPattern},
     output::{
-        ContentBlock, ContentReference, DiagnosticCode, Edge, Graph, Node, NodeKind,
+        ContentBlock, ContentReference, DiagnosticCode, Diagnostics, Edge, Graph, Node, NodeKind,
         QueryDiagnostic, Region,
     },
     paths::under,
-    project::{line_at, slug, unmanaged_reasons, Project, Unmanaged},
+    project::{classify, last_line, line_at, slug, Project, Unmanaged},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -75,7 +75,14 @@ fn normalize_selector(root: &Path, input: &str) -> Result<String, String> {
     Ok(format!("{relative}{fragment}"))
 }
 
-/// What a selector list resolves to: the node IDs it names, and the managed
+/// The selectors of one query. An empty list selects the whole project.
+pub struct Request {
+    pub selectors: Vec<String>,
+    /// Skip a selector that names a path outside the managed set.
+    pub ignore_unmanaged: bool,
+}
+
+/// What a [`Request`] resolves to: the node IDs it names, and the managed
 /// files it selected as whole files. Headingless Markdown has no node to
 /// stand for its file, so `unlinked` keeps a selected file's preamble through
 /// `files`, which section selectors (`file#section`) never fill.
@@ -95,11 +102,14 @@ struct Selection {
 /// rejection.
 fn resolve_selectors(
     project: &Project,
-    selectors: &[String],
+    request: &Request,
     sections_only: bool,
-    ignore_unmanaged: bool,
-    diagnostics: &mut Vec<QueryDiagnostic>,
+    diagnostics: &mut Diagnostics,
 ) -> Selection {
+    let Request {
+        selectors,
+        ignore_unmanaged,
+    } = request;
     let mut selection = Selection::default();
     let eligible = |node: &&Node| !sections_only || node.kind == NodeKind::Section;
     if selectors.is_empty() {
@@ -170,7 +180,7 @@ fn resolve_selectors(
                     format!("section does not exist: {selector}"),
                 ));
             } else if !project.nodes.contains_key(selector) {
-                if !ignore_unmanaged || project.manages(path) {
+                if !*ignore_unmanaged || project.manages(path) {
                     if project.manages(path) || directory(&project.root, path) {
                         let mut diagnostic = QueryDiagnostic::new(
                             DiagnosticCode::Selector,
@@ -210,7 +220,7 @@ fn resolve_selectors(
                 .values()
                 .filter(|n| eligible(n) && names(&n.path));
             selection.nodes.extend(nodes.map(|n| n.id.clone()));
-        } else if !ignore_unmanaged || project.manages(path) {
+        } else if !*ignore_unmanaged || project.manages(path) {
             diagnostics.push(QueryDiagnostic::new(
                 DiagnosticCode::Selector,
                 path,
@@ -231,10 +241,9 @@ const MANAGE_GUIDANCE: &str =
 /// configuration manages keeps the bare wording; an unmanaged path adds the
 /// failed checks and the remedy.
 fn unmanaged_message(project: &Project, path: &str) -> String {
-    let reasons = unmanaged_reasons(&project.config, path);
-    if reasons.is_empty() {
+    let Err(reasons) = classify(&project.config, path) else {
         return format!("file is not a discovered managed file: {path}");
-    }
+    };
     let reasons = reasons
         .iter()
         .map(Unmanaged::describe)
@@ -243,20 +252,9 @@ fn unmanaged_message(project: &Project, path: &str) -> String {
     format!("file is not a discovered managed file: {path} ({reasons}); {MANAGE_GUIDANCE}")
 }
 
-pub fn links(
-    project: &Project,
-    selectors: &[String],
-    include_content: bool,
-    ignore_unmanaged: bool,
-) -> Graph {
+pub fn links(project: &Project, request: &Request, include_content: bool) -> Graph {
     let mut diagnostics = project.diagnostics.clone();
-    let selection = resolve_selectors(
-        project,
-        selectors,
-        false,
-        ignore_unmanaged,
-        &mut diagnostics,
-    );
+    let selection = resolve_selectors(project, request, false, &mut diagnostics);
     let edges: Vec<_> = project
         .edges
         .iter()
@@ -268,7 +266,7 @@ pub fn links(
         retained.insert(edge.source.clone());
         retained.insert(edge.target.clone());
     }
-    let explicitly_selected = if selectors.is_empty() {
+    let explicitly_selected = if request.selectors.is_empty() {
         BTreeSet::new()
     } else {
         selection.nodes.clone()
@@ -284,14 +282,9 @@ pub fn links(
 }
 
 /// The section IDs of the selected files, without traversing any link edges.
-pub fn sections(
-    project: &Project,
-    selectors: &[String],
-    include_content: bool,
-    ignore_unmanaged: bool,
-) -> Graph {
+pub fn sections(project: &Project, request: &Request, include_content: bool) -> Graph {
     let mut diagnostics = project.diagnostics.clone();
-    let selection = resolve_selectors(project, selectors, true, ignore_unmanaged, &mut diagnostics);
+    let selection = resolve_selectors(project, request, true, &mut diagnostics);
     graph(
         project,
         selection.nodes.clone(),
@@ -307,7 +300,7 @@ fn graph(
     retained: BTreeSet<String>,
     selected: &BTreeSet<String>,
     edges: Vec<Edge>,
-    mut diagnostics: Vec<QueryDiagnostic>,
+    mut diagnostics: Diagnostics,
     include_content: bool,
 ) -> Graph {
     let mut nodes: Vec<_> = retained
@@ -318,15 +311,12 @@ fn graph(
         node.selected = selected.contains(&node.id);
     }
     nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
-    diagnostics.sort_by(QueryDiagnostic::output_order);
     diagnostics.dedup();
-    let complete = project.complete && diagnostics.is_empty();
     let contents = include_content.then(|| content_blocks(project, &mut nodes));
     Graph {
         nodes,
         edges,
         diagnostics,
-        complete,
         contents,
     }
 }
@@ -427,11 +417,7 @@ fn content_blocks(project: &Project, nodes: &mut [Node]) -> Vec<ContentBlock> {
         let source = &project.files[&path].text;
         for (start, end) in merged {
             let start_line = line_at(source, start);
-            let end_line = if end > start {
-                line_at(source, end - 1)
-            } else {
-                start_line
-            };
+            let end_line = last_line(source, start, end);
             let id = format!("{path}:{start_line}-{end_line}");
             for node in nodes
                 .iter_mut()
@@ -455,15 +441,9 @@ fn content_blocks(project: &Project, nodes: &mut [Node]) -> Vec<ContentBlock> {
     blocks
 }
 
-pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool) -> Graph {
+pub fn unlinked(project: &Project, request: &Request) -> Graph {
     let mut diagnostics = project.diagnostics.clone();
-    let selection = resolve_selectors(
-        project,
-        selectors,
-        false,
-        ignore_unmanaged,
-        &mut diagnostics,
-    );
+    let selection = resolve_selectors(project, request, false, &mut diagnostics);
     let linked: BTreeSet<_> = project.edges.iter().map(|e| e.source.as_str()).collect();
     let linked_code: BTreeSet<_> = project.edges.iter().map(|e| e.target.as_str()).collect();
     let mut nodes = Vec::new();
@@ -535,6 +515,7 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
             .first()
             .map_or(file.text.len(), |s| s.source.start);
         if meaningful(&file.text[..end]) {
+            let end_line = last_line(&file.text, 0, end);
             nodes.push(Node {
                 id: format!("{path}#@preamble"),
                 kind: NodeKind::Preamble,
@@ -543,20 +524,12 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
                 level: None,
                 parents: Vec::new(),
                 line: 1,
-                end_line: if end > 0 {
-                    line_at(&file.text, end - 1)
-                } else {
-                    1
-                },
+                end_line,
                 content: None,
                 children: Vec::new(),
                 regions: vec![Region {
                     start_line: 1,
-                    end_line: if end > 0 {
-                        line_at(&file.text, end - 1)
-                    } else {
-                        1
-                    },
+                    end_line,
                 }],
                 selected: false,
                 start: 0,
@@ -566,14 +539,11 @@ pub fn unlinked(project: &Project, selectors: &[String], ignore_unmanaged: bool)
     }
     let mut nodes = keep_selected(nodes, &selection);
     nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
-    diagnostics.sort_by(QueryDiagnostic::output_order);
     diagnostics.dedup();
-    let complete = project.complete && diagnostics.is_empty();
     Graph {
         nodes,
         edges: Vec::new(),
         diagnostics,
-        complete,
         contents: None,
     }
 }
