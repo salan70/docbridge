@@ -26,11 +26,12 @@ If `main` moved, merge it into the branch and check the conditions again.
 - code that decides which user files `init` and `deinit` change
 - dependencies, versions, the release process, the security model, and the license
 - a breaking change, fewer tests than before, or a new lint or formatter suppression
+- a removed or changed line in `crates/kokoronome/tests/public_contract.*`, which lists every option, diagnostic code, and JSON field
 - any path that the command does not know
 
 The command judges only what Git records. The reviewer also asks for the owner when a change does one of these without saying so:
 
-- removes or changes the meaning of an option, exit code, diagnostic code, or JSON field
+- changes the meaning of an option, exit code, diagnostic code, or JSON field
 - removes, disables, or weakens a test, even if it adds another
 
 A reviewer can raise `agent` to `owner`, but never the reverse.
