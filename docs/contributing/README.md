@@ -99,9 +99,9 @@ smoke-runs the five release targets natively; see [Releasing](releasing.md). A
 weekly workflow runs `just audit`, which checks `Cargo.lock` against the RustSec
 advisories.
 
-On Linux, `just test` uses `setpriv` from `util-linux` to drop the capabilities
-that let root ignore file permissions. This keeps unreadable-file tests
-effective in containers that run as root.
+When run as root on Linux, `just test` uses `setpriv` from `util-linux` to drop
+the capabilities that let test binaries ignore file permissions. Cargo keeps
+its build permissions even if another user owns the checkout.
 
 If a command must be run outside an activated shell, prefix it with
 `nix develop -c`.

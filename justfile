@@ -56,13 +56,12 @@ lint-shell:
 lint-actions:
     actionlint
 
-# Root ignores file permission bits, so tests of unreadable files would fail in
-# a container that runs as root. Dropping these capabilities restores the bits.
-# Root still has to own the checkout, or it could not write the build output.
-unprivileged := if `[ "$(uname -s):$(id -u)" = Linux:0 ] && [ -O . ] && echo yes || true` == "yes" { "setpriv --bounding-set=-dac_override,-dac_read_search" } else { "" }
+# Cargo may need root privileges to write build output in a mounted checkout.
+test_runner := 'target."cfg(unix)".runner = "setpriv --bounding-set=-dac_override,-dac_read_search"'
+test_options := if `uname -s` + ":" + `id -u` == "Linux:0" { "--config " + quote(test_runner) } else { "" }
 
 test:
-    {{ unprivileged }} cargo test --workspace --locked --target-dir {{ target_dir }}
+    cargo test {{ test_options }} --workspace --locked --target-dir {{ target_dir }}
 
 # Validate this repository's own links with the CLI built from this checkout.
 validate:

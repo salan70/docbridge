@@ -93,7 +93,7 @@
             if [ -f "$docbridge_root/.githooks/pre-commit" ] &&
               [ -f "$docbridge_root/crates/docbridge/Cargo.toml" ] &&
               [ -z "$(git config core.hooksPath 2>/dev/null)" ]; then
-              if [ -n "$(find "$(git rev-parse --git-common-dir)/hooks" -type f ! -name '*.sample' 2>/dev/null)" ]; then
+              if [ -n "$(find -H "$(git rev-parse --git-common-dir)/hooks" \( -type f -o -type l \) ! -name '*.sample' 2>/dev/null)" ]; then
                 echo "Personal Git hooks found; run 'just setup' to use .githooks instead." >&2
               else
                 git config core.hooksPath .githooks || true
