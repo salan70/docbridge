@@ -42,6 +42,132 @@ fn project() -> Project {
     p
 }
 
+#[test]
+fn absolute_selectors_allow_hashes_in_the_project_root() {
+    let p = project();
+    p.write("C#/docs/a.md", "# Hello\n");
+    fs::copy(
+        p.join("docbridge.config.json"),
+        p.join("C#/docbridge.config.json"),
+    )
+    .unwrap();
+    let file = p.join("C#/docs/a.md");
+    for suffix in ["", "#hello"] {
+        let selector = format!("{}{suffix}", file.display());
+        let (out, graph) = p.json(&["links", "--root", "C#", &selector, "--json"]);
+        assert!(out.status.success(), "{graph}");
+        assert_eq!(graph["nodes"][0]["id"], "docs/a.md#hello");
+    }
+}
+
+#[test]
+fn absolute_file_selectors_reject_a_trailing_separator() {
+    let p = project();
+    p.write("docs/a.md", "# Hello\n");
+    let selector = format!("{}/", p.join("docs/a.md").display());
+    assert!(!p.run(&["links", &selector]).status.success());
+}
+
+#[test]
+fn absolute_query_paths_match_relative_paths() {
+    let p = project();
+    p.write("docs/a.md", "# Hello\n");
+    let absolute = fs::canonicalize(p.join("docs/a.md"))
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    for command in ["links", "unlinked"] {
+        for suffix in ["", "#hello"] {
+            let relative = format!("docs/a.md{suffix}");
+            let absolute = format!("{absolute}{suffix}");
+            let (a, av) = p.json(&[command, &relative, "--json"]);
+            let (b, bv) = p.json(&[command, &absolute, "--json"]);
+            assert_eq!(a.status.code(), b.status.code());
+            assert_eq!(av, bv);
+        }
+        let missing_relative =
+            p.json(&[command, "docs/a.md#missing", "--ignore-unmanaged", "--json"]);
+        let missing_absolute = p.json(&[
+            command,
+            &format!("{absolute}#missing"),
+            "--ignore-unmanaged",
+            "--json",
+        ]);
+        assert_eq!(
+            missing_relative.0.status.code(),
+            missing_absolute.0.status.code()
+        );
+        assert_eq!(missing_relative.1, missing_absolute.1);
+        let unmanaged = p.join("other.txt").to_string_lossy().into_owned();
+        assert!(p
+            .run(&[command, &unmanaged, "--ignore-unmanaged"])
+            .status
+            .success());
+        let output = Command::new(env!("CARGO_BIN_EXE_docbridge"))
+            .current_dir(p.parent().unwrap())
+            .args([command, "--root", p.to_str().unwrap(), &absolute, "--json"])
+            .output()
+            .unwrap();
+        let expected = p.json(&[command, "docs/a.md", "--json"]);
+        assert_eq!(output.status.code(), expected.0.status.code());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+            expected.1
+        );
+    }
+    let directory = p.join("docs").to_string_lossy().into_owned();
+    for args in [vec!["links"], vec!["links", "--sections"], vec!["unlinked"]] {
+        let mut relative = args.clone();
+        relative.extend(["docs", "--json"]);
+        let mut absolute_args = args.clone();
+        absolute_args.extend([directory.as_str(), "--json"]);
+        assert_eq!(p.json(&relative).1, p.json(&absolute_args).1);
+        let mut stdin_args = args;
+        stdin_args.extend(["--stdin", "--json"]);
+        assert_eq!(
+            p.json(&relative).1,
+            stdin_json(&p, &stdin_args, &directory).1
+        );
+    }
+    for bad in [
+        format!("{directory}/../docs/a.md"),
+        format!("{}-sibling/a.md", p.display()),
+    ] {
+        assert!(!p
+            .run(&["links", &bad, "--ignore-unmanaged"])
+            .status
+            .success());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn absolute_backslash_does_not_select_a_different_file() {
+    let p = project();
+    p.write("docs/a.md", "# Hello\n");
+    let path = p.join(r"docs\a.md");
+    for command in ["links", "unlinked"] {
+        assert!(!p
+            .run(&[command, path.to_str().unwrap(), "--ignore-unmanaged"])
+            .status
+            .success());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn absolute_unmanaged_symlink_is_rejected() {
+    let p = project();
+    std::os::unix::fs::symlink("/", p.join("escape")).unwrap();
+    let path = p.join("escape/tmp").to_string_lossy().into_owned();
+    for command in ["links", "unlinked"] {
+        assert!(!p
+            .run(&[command, &path, "--ignore-unmanaged"])
+            .status
+            .success());
+    }
+}
+
 #[cfg(unix)]
 fn codes(value: &Value) -> Vec<String> {
     value["diagnostics"]
