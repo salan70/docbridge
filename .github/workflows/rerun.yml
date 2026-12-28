@@ -60,7 +60,7 @@ jobs:
           for ((attempt = 1; attempt <= MAX_RERUNS; attempt++)); do
             job="$(job_without_runner)"
             if [ -z "$job" ]; then
-              echo "Every job had a runner."
+              echo "Found no job to rerun."
               exit 0
             fi
             newest="$(newest_run)"
@@ -70,7 +70,9 @@ jobs:
             fi
             echo "Rerun $attempt of $MAX_RERUNS: job $job"
             gh api -X POST "$API/actions/jobs/$job/rerun" --silent
-            until [ "$(gh api "$API/actions/runs/$RUN_ID" --jq "\"\(.run_attempt > $attempt) \(.status)\"")" = "true completed" ]; do
+            # A release run waits for its approval after the build.
+            until [ "$(gh api "$API/actions/runs/$RUN_ID" \
+              --jq ".run_attempt > $attempt and (.status == \"completed\" or .status == \"waiting\")")" = true ]; do
               sleep 60
             done
           done
