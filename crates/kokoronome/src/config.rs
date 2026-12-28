@@ -98,6 +98,9 @@ impl PathPattern {
 
     /// Whether the pattern names `path` or a directory above it.
     pub(crate) fn covers(&self, path: &str) -> bool {
+        if !self.0.contains('*') {
+            return self.matches(path) || crate::paths::under(path, &self.0);
+        }
         self.matches(path)
             || path
                 .match_indices('/')
@@ -161,19 +164,28 @@ fn glob_matches(pattern: &str, path: &str) -> bool {
         }
         i == p.len()
     }
-    let patterns: Vec<_> = pattern.split('/').collect();
-    let parts: Vec<_> = path.split('/').collect();
-    // Dynamic programming avoids exponential backtracking on recursive globs.
-    let mut matched = vec![vec![false; parts.len() + 1]; patterns.len() + 1];
-    matched[0][0] = true;
-    for i in 0..patterns.len() {
-        for j in 0..=parts.len() {
-            if patterns[i] == "**" {
-                matched[i + 1][j] = matched[i][j] || (j > 0 && matched[i + 1][j - 1]);
-            } else if j > 0 {
-                matched[i + 1][j] = matched[i][j - 1] && segment(patterns[i], parts[j - 1]);
+    let (mut patterns, mut parts) = (pattern.split('/'), path.split('/'));
+    // Where to resume after the last `**`. Letting only that one absorb another
+    // segment is enough, which avoids exponential backtracking.
+    let mut retry = None;
+    loop {
+        let (mut next_patterns, mut next_parts) = (patterns.clone(), parts.clone());
+        match (next_patterns.next(), next_parts.next()) {
+            (Some("**"), _) => {
+                patterns = next_patterns;
+                retry = Some((patterns.clone(), parts.clone()));
+            }
+            (Some(p), Some(v)) if segment(p, v) => (patterns, parts) = (next_patterns, next_parts),
+            (None, None) => return true,
+            _ => {
+                let Some((after, absorbed)) = &mut retry else {
+                    return false;
+                };
+                if absorbed.next().is_none() {
+                    return false;
+                }
+                (patterns, parts) = (after.clone(), absorbed.clone());
             }
         }
     }
-    matched[patterns.len()][parts.len()]
 }

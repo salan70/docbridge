@@ -319,7 +319,10 @@ fn validate(read: &ReadOptions) -> Response {
         Ok(project) => project,
         Err(response) => return response,
     };
-    let (files, links) = (project.files.len(), project.edges.len());
+    let (files, links) = (
+        project.files.len(),
+        project.links.values().map(Vec::len).sum(),
+    );
     Response {
         stdout: if read.json {
             validation_json(&project.diagnostics, files, links)
@@ -342,7 +345,7 @@ fn run_query(
     stdin: &str,
     include_content: bool,
     partial_exit: i32,
-    find: impl FnOnce(&Project, &Request) -> Graph,
+    find: impl FnOnce(Project, &Request) -> Graph,
 ) -> Response {
     let project = match load(read, |diagnostic| serialize(&failed_graph(diagnostic))) {
         Ok(project) => project,
@@ -364,7 +367,7 @@ fn run_query(
         Graph {
             nodes: Vec::new(),
             edges: Vec::new(),
-            diagnostics: project.diagnostics.clone(),
+            diagnostics: project.diagnostics,
             contents: include_content.then(Vec::new),
         }
     } else {
@@ -372,22 +375,23 @@ fn run_query(
             selectors,
             ignore_unmanaged: selection.ignore_unmanaged,
         };
-        find(&project, &request)
+        find(project, &request)
+    };
+    let exit_code = if graph.diagnostics.complete() {
+        0
+    } else if graph.nodes.is_empty() {
+        1
+    } else {
+        partial_exit
     };
     Response {
+        stderr: diagnostic_text(&graph.diagnostics),
         stdout: if read.json {
             serialize(&graph)
         } else {
             graph.text(include_content)
         },
-        stderr: diagnostic_text(&graph.diagnostics),
-        exit_code: if graph.diagnostics.complete() {
-            0
-        } else if graph.nodes.is_empty() {
-            1
-        } else {
-            partial_exit
-        },
+        exit_code,
     }
 }
 
@@ -454,10 +458,9 @@ fn validation_json(diagnostics: &Diagnostics, files: usize, links: usize) -> Str
 }
 
 fn serialize(value: &impl serde::Serialize) -> String {
-    format!(
-        "{}\n",
-        serde_json::to_string_pretty(value).expect("serializable output")
-    )
+    let mut out = serde_json::to_string_pretty(value).expect("serializable output");
+    out.push('\n');
+    out
 }
 
 fn diagnostic_text(diagnostics: &Diagnostics) -> String {

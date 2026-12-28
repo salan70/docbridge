@@ -1,5 +1,9 @@
 use serde::{ser::SerializeStruct, Serialize, Serializer};
-use std::{cmp::Ordering, fmt};
+use std::{
+    cmp::Ordering,
+    collections::BTreeMap,
+    fmt::{self, Write},
+};
 
 /// Declares each code with its public name once.
 macro_rules! diagnostic_codes {
@@ -218,19 +222,28 @@ pub struct Graph {
 }
 
 impl Graph {
-    pub fn text(&self, content: bool) -> String {
-        fn label(node: &Node) -> String {
-            let heading = match (node.level, node.title.as_deref()) {
-                (Some(level), Some(title)) => format!(" {} {title}", "#".repeat(level as usize)),
-                _ => String::new(),
-            };
-            format!("{}{}", node.id, heading)
-        }
+    /// Frees each content block once it is written, so that the text of the
+    /// files is not held twice.
+    pub fn text(self, content: bool) -> String {
         fn nested(node: &Node, indent: usize, out: &mut String) {
-            out.push_str(&format!("{}{}\n", "  ".repeat(indent), label(node)));
+            out.extend(std::iter::repeat_n("  ", indent));
+            out.push_str(&node.id);
+            if let (Some(level), Some(title)) = (node.level, &node.title) {
+                out.push(' ');
+                out.extend(std::iter::repeat_n('#', level.into()));
+                out.push(' ');
+                out.push_str(title);
+            }
+            out.push('\n');
             for child in &node.children {
                 nested(child, indent + 1, out);
             }
+        }
+        let mut outgoing: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        let mut incoming: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for Edge { source, target } in &self.edges {
+            outgoing.entry(source).or_default().push(target);
+            incoming.entry(target).or_default().push(source);
         }
         let mut out = String::new();
         if content {
@@ -254,41 +267,48 @@ impl Graph {
         });
         for node in nodes {
             nested(node, node.parents.len(), &mut out);
-            let mut incoming = false;
-            for edge in &self.edges {
-                if edge.source == node.id {
-                    out.push_str(&format!("  -> {}\n", edge.target));
-                } else if edge.target == node.id && node.selected && node.kind == NodeKind::Code {
-                    incoming = true;
-                    out.push_str(&format!("  <- {}\n", edge.source));
+            for target in outgoing.get(node.id.as_str()).into_iter().flatten() {
+                writeln!(out, "  -> {target}").unwrap();
+            }
+            if node.selected && node.kind == NodeKind::Code {
+                match incoming.get(node.id.as_str()) {
+                    Some(sources) => {
+                        for source in sources {
+                            writeln!(out, "  <- {source}").unwrap();
+                        }
+                    }
+                    None => out.push_str("  (no incoming links)\n"),
                 }
             }
-            if node.selected && node.kind == NodeKind::Code && !incoming {
-                out.push_str("  (no incoming links)\n");
-            }
         }
-        if let Some(blocks) = &self.contents {
+        if let Some(blocks) = self.contents {
+            let mut referring: BTreeMap<&str, Vec<&Node>> = BTreeMap::new();
+            for node in &self.nodes {
+                if let Some(content) = &node.content {
+                    referring.entry(&content.block).or_default().push(node);
+                }
+            }
             out.push_str("\nContents\n");
             for block in blocks {
-                out.push_str(&format!(
-                    "{}:{}-{}\n",
+                writeln!(
+                    out,
+                    "{}:{}-{}",
                     block.path, block.start_line, block.end_line
-                ));
+                )
+                .unwrap();
                 out.push_str(&block.text);
                 if !block.text.ends_with('\n') {
                     out.push('\n');
                 }
-                let mut refs: Vec<_> = self
-                    .nodes
-                    .iter()
-                    .filter(|n| n.content.as_ref().is_some_and(|r| r.block == block.id))
-                    .collect();
+                let mut refs = referring.remove(block.id.as_str()).unwrap_or_default();
                 refs.sort_by_key(|n| (n.start, std::cmp::Reverse(n.end)));
                 for node in refs.iter().skip(1) {
-                    out.push_str(&format!(
-                        "{}: content already present above (lines {}-{})\n",
+                    writeln!(
+                        out,
+                        "{}: content already present above (lines {}-{})",
                         node.id, node.line, node.end_line
-                    ));
+                    )
+                    .unwrap();
                 }
             }
         }

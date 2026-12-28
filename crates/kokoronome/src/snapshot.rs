@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewSource {
@@ -27,23 +27,49 @@ fn git_command(root: &Path, args: &[&str]) -> Command {
     command
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
-    git_command(root, args)
-        .output()
-        .map_err(|error| format!("cannot run git: {error}"))
+/// A running Git command, so that commands that do not need each other's output
+/// can overlap.
+struct Running {
+    name: String,
+    child: Child,
 }
 
-fn checked(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let output = git(root, args)?;
-    if output.status.success() {
-        Ok(output.stdout)
-    } else {
-        Err(format!(
-            "git {} failed: {}",
-            args[0],
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
+fn start(root: &Path, args: &[&str]) -> Result<Running, String> {
+    let child = git_command(root, args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot run git: {error}"))?;
+    let name = args[0].to_owned();
+    Ok(Running { name, child })
+}
+
+impl Running {
+    fn output(self) -> Result<Output, String> {
+        self.child
+            .wait_with_output()
+            .map_err(|error| format!("cannot run git: {error}"))
     }
+
+    fn checked(self) -> Result<Vec<u8>, String> {
+        let name = self.name.clone();
+        let output = self.output()?;
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(failure(&name, &output.stderr))
+        }
+    }
+}
+
+fn failure(name: &str, stderr: &[u8]) -> String {
+    let stderr = String::from_utf8_lossy(stderr);
+    format!("git {name} failed: {}", stderr.trim())
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
+    start(root, args)?.output()
 }
 
 fn oid(value: &str) -> bool {
@@ -113,8 +139,12 @@ fn staged(before: &Snapshot, data: &[u8]) -> Result<Snapshot, String> {
     Ok(snapshot)
 }
 
-fn tree(root: &Path, commit: &str) -> Result<Snapshot, String> {
-    let output = checked(root, &["ls-tree", "-r", "-z", commit])?;
+fn list_tree(root: &Path, commit: &str) -> Result<Running, String> {
+    start(root, &["ls-tree", "-r", "-z", commit])
+}
+
+fn tree(listing: Running) -> Result<Snapshot, String> {
+    let output = listing.checked()?;
     let mut snapshot = Snapshot::default();
     for entry in records(&output)? {
         let tab = entry
@@ -136,12 +166,14 @@ fn tree(root: &Path, commit: &str) -> Result<Snapshot, String> {
     Ok(snapshot)
 }
 
-fn resolve(root: &Path, revision: &str) -> Result<String, String> {
+fn start_resolve(root: &Path, revision: &str) -> Result<Running, String> {
     let expression = format!("{revision}^{{commit}}");
-    let output = checked(
-        root,
-        &["rev-parse", "--verify", "--end-of-options", &expression],
-    )?;
+    let args = ["rev-parse", "--verify", "--end-of-options", &expression];
+    start(root, &args)
+}
+
+fn resolved(revision: Running) -> Result<String, String> {
+    let output = revision.checked()?;
     let id = text_line(&output)?;
     if !oid(id) {
         return Err("invalid resolved commit".into());
@@ -167,11 +199,11 @@ pub(crate) fn snapshots(
                 "--no-ext-diff",
                 "--no-textconv",
             ];
-            let head = resolve(root, "HEAD");
+            let head = resolved(start_resolve(root, "HEAD")?);
             let before = match &head {
                 Ok(id) => {
                     args.push(id);
-                    tree(root, id)?
+                    Some(list_tree(root, id)?)
                 }
                 Err(error) => {
                     let reference = git(root, &["symbolic-ref", "--quiet", "HEAD"])?;
@@ -183,98 +215,123 @@ pub(crate) fn snapshots(
                     if exists.status.code() != Some(1) {
                         return Err(error.clone());
                     }
-                    Snapshot::default()
+                    None
                 }
             };
             args.extend(["--", "."]);
-            let after = staged(&before, &checked(root, &args)?)?;
+            let changes = start(root, &args)?;
+            let before = before.map_or_else(|| Ok(Snapshot::default()), tree)?;
+            let after = staged(&before, &changes.checked()?)?;
             Ok((before, after))
         }
         ReviewSource::Base(base) => {
-            let base = resolve(root, base)?;
-            let head = resolve(root, "HEAD")?;
-            let output = checked(root, &["merge-base", &base, &head])?;
+            let (base, head) = (start_resolve(root, base)?, start_resolve(root, "HEAD")?);
+            let (base, head) = (resolved(base)?, resolved(head)?);
+            let after = list_tree(root, &head)?;
+            let output = start(root, &["merge-base", &base, &head])?.checked()?;
             let ancestor = text_line(&output)?;
             if !oid(ancestor) {
                 return Err("invalid merge base".into());
             }
-            Ok((tree(root, ancestor)?, tree(root, &head)?))
+            let before = list_tree(root, ancestor)?;
+            let after = tree(after)?;
+            Ok((tree(before)?, after))
         }
     }
 }
 
-pub(crate) fn blobs(
-    root: &Path,
-    ids: &BTreeSet<String>,
-) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    if ids.iter().any(|id| !oid(id)) {
-        return Err("invalid Git object id".into());
+/// One `git cat-file` process that serves every blob of a review.
+pub(crate) struct Blobs {
+    child: Child,
+    requests: ChildStdin,
+    responses: BufReader<ChildStdout>,
+}
+
+impl Blobs {
+    /// How many blobs to request before reading them. This many IDs fit in the
+    /// smallest pipe buffer, so neither side can block the other.
+    pub(crate) const BATCH: usize = 32;
+
+    pub(crate) fn open(root: &Path) -> Result<Self, String> {
+        let mut child = git_command(root, &["cat-file", "--batch"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| format!("cannot run git: {error}"))?;
+        let requests = child.stdin.take().ok_or("cannot open git stdin")?;
+        let responses = child.stdout.take().ok_or("cannot open git stdout")?;
+        Ok(Self {
+            child,
+            requests,
+            responses: BufReader::new(responses),
+        })
     }
-    if ids.is_empty() {
-        return Ok(BTreeMap::new());
+
+    /// Request up to [`Self::BATCH`] blobs. Read each with [`Self::read`], in the
+    /// same order.
+    pub(crate) fn request(&mut self, ids: &[&str]) -> Result<(), String> {
+        let mut lines = ids.join("\n");
+        lines.push('\n');
+        self.requests
+            .write_all(lines.as_bytes())
+            .map_err(|error| self.stopped(&format!("cannot write Git input: {error}")))
     }
-    let mut child = git_command(root, &["cat-file", "--batch"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("cannot run git: {error}"))?;
-    let mut stdin = child.stdin.take().ok_or("cannot open git stdin")?;
-    let output = std::thread::scope(|scope| {
-        let writer = scope.spawn(move || -> std::io::Result<()> {
-            for id in ids {
-                writeln!(stdin, "{id}")?;
+
+    /// Replace the content of `buffer` with the next requested blob, `id`.
+    pub(crate) fn read(&mut self, id: &str, buffer: &mut Vec<u8>) -> Result<(), String> {
+        read_blob(&mut self.responses, id, buffer).map_err(|error| self.stopped(&error))
+    }
+
+    /// Wait for Git to exit, and report a failure that no blob showed.
+    pub(crate) fn close(self) -> Result<(), String> {
+        drop(self.requests);
+        drop(self.responses);
+        let name = "cat-file".to_owned();
+        let child = self.child;
+        Running { name, child }.checked().map(|_| ())
+    }
+
+    /// What Git printed if it failed, or else `error`.
+    fn stopped(&mut self, error: &str) -> String {
+        let mut stderr = Vec::new();
+        match (self.child.try_wait(), self.child.stderr.take()) {
+            (Ok(Some(status)), Some(mut pipe)) if !status.success() => {
+                match pipe.read_to_end(&mut stderr) {
+                    Ok(_) => failure("cat-file", &stderr),
+                    Err(_) => error.to_owned(),
+                }
             }
-            Ok(())
-        });
-        let output = child.wait_with_output();
-        let written = writer
-            .join()
-            .map_err(|_| "Git input writer failed".to_owned())?;
-        written.map_err(|error| format!("cannot write Git input: {error}"))?;
-        output.map_err(|error| format!("cannot read Git output: {error}"))
-    })?;
-    if !output.status.success() {
-        return Err(format!(
-            "git cat-file failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+            _ => error.to_owned(),
+        }
     }
-    parse_blobs(ids, &output.stdout)
 }
 
-fn parse_blobs(
-    ids: &BTreeSet<String>,
-    mut data: &[u8],
-) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let mut result = BTreeMap::new();
-    for id in ids {
-        let end = data
-            .iter()
-            .position(|byte| *byte == b'\n')
-            .ok_or("invalid Git blob header")?;
-        let header = std::str::from_utf8(&data[..end]).map_err(|_| "invalid Git blob header")?;
-        let mut fields = header.split(' ');
-        let (Some(actual), Some("blob"), Some(size), None) =
-            (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
-            return Err("invalid Git blob header".into());
-        };
-        if !actual.eq_ignore_ascii_case(id) {
-            return Err("unexpected Git blob id".into());
-        }
-        let size: usize = size.parse().map_err(|_| "invalid Git blob size")?;
-        data = &data[end + 1..];
-        if size >= data.len() || data[size] != b'\n' {
-            return Err("truncated Git blob".into());
-        }
-        result.insert(id.clone(), data[..size].to_vec());
-        data = &data[size + 1..];
+fn read_blob(responses: &mut impl BufRead, id: &str, buffer: &mut Vec<u8>) -> Result<(), String> {
+    let unreadable = |error| format!("cannot read Git output: {error}");
+    buffer.clear();
+    responses.read_until(b'\n', buffer).map_err(unreadable)?;
+    let header = buffer
+        .strip_suffix(b"\n")
+        .and_then(|header| std::str::from_utf8(header).ok())
+        .ok_or("invalid Git blob header")?;
+    let mut fields = header.split(' ');
+    let (Some(actual), Some("blob"), Some(size), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err("invalid Git blob header".into());
+    };
+    if !actual.eq_ignore_ascii_case(id) {
+        return Err("unexpected Git blob id".into());
     }
-    if !data.is_empty() {
-        return Err("unexpected Git blob output".into());
+    let size: u64 = size.parse().map_err(|_| "invalid Git blob size")?;
+    buffer.clear();
+    let content = responses.take(size.saturating_add(1)).read_to_end(buffer);
+    content.map_err(unreadable)?;
+    if buffer.len() as u64 <= size || buffer.pop() != Some(b'\n') {
+        return Err("truncated Git blob".into());
     }
-    Ok(result)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -284,24 +341,31 @@ mod tests {
 
     #[test]
     fn rejects_bad_batch_responses() {
-        let ids = BTreeSet::from(["a".repeat(40)]);
-        assert!(parse_blobs(&ids, b"bad\n").is_err());
-        assert!(parse_blobs(&ids, format!("{} blob 3\nab", "a".repeat(40)).as_bytes()).is_err());
+        let id = "a".repeat(40);
+        let read = |response: String| read_blob(&mut response.as_bytes(), &id, &mut Vec::new());
+        assert!(read(format!("{id} blob 2\nab\n")).is_ok());
+        assert!(read("bad\n".into()).is_err());
+        assert!(read(format!("{id} missing\n")).is_err());
+        assert!(read(format!("{} blob 2\nab\n", "b".repeat(40))).is_err());
+        assert!(read(format!("{id} blob 2\nab")).is_err());
+        assert!(read(format!("{id} blob 3\nab")).is_err());
+        assert!(read(format!("{id} blob 1\nab\n")).is_err());
     }
 
     #[test]
     fn reads_initial_staged_raw_blob() {
         let dir = tempfile::tempdir().unwrap();
-        checked(dir.path(), &["init", "-q"]).unwrap();
+        let checked = |args: &[&str]| start(dir.path(), args).unwrap().checked().unwrap();
+        checked(&["init", "-q"]);
         std::fs::write(dir.path().join("file"), b"raw\n").unwrap();
-        checked(dir.path(), &["add", "file"]).unwrap();
+        checked(&["add", "file"]);
         let (before, after) = snapshots(dir.path(), &ReviewSource::Staged).unwrap();
         assert!(before.files.is_empty());
-        let ids = after.files.values().cloned().collect();
-        assert_eq!(
-            blobs(dir.path(), &ids).unwrap().values().next().unwrap(),
-            b"raw\n"
-        );
+        let mut blobs = Blobs::open(dir.path()).unwrap();
+        let mut buffer = b"old content".to_vec();
+        blobs.request(&[&after.files["file"]]).unwrap();
+        blobs.read(&after.files["file"], &mut buffer).unwrap();
+        assert_eq!(buffer, b"raw\n");
     }
 
     #[test]

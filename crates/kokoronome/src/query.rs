@@ -4,8 +4,7 @@ use crate::{
         ContentBlock, ContentReference, DiagnosticCode, Diagnostics, Edge, Graph, Node, NodeKind,
         QueryDiagnostic, Region,
     },
-    paths::under,
-    project::{classify, last_line, line_at, slug, Project, Unmanaged},
+    project::{classify, slug, with_prefix, Project, Unmanaged},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -82,45 +81,51 @@ pub struct Request {
     pub ignore_unmanaged: bool,
 }
 
-/// What a [`Request`] resolves to: the node IDs it names, and the managed
-/// files it selected as whole files. Headingless Markdown has no node to
+/// What a [`Request`] resolves to: the managed files it selected as whole files,
+/// and the IDs of the sections it names. Headingless Markdown has no node to
 /// stand for its file, so `unlinked` keeps a selected file's preamble through
 /// `files`, which section selectors (`file#section`) never fill.
 #[derive(Default)]
-struct Selection {
-    nodes: BTreeSet<String>,
-    files: BTreeSet<String>,
+struct Selection<'a> {
+    files: BTreeSet<&'a str>,
+    sections: BTreeSet<String>,
+}
+
+impl Selection<'_> {
+    fn contains(&self, node: &Node) -> bool {
+        self.files.contains(node.path.as_str()) || self.sections.contains(&node.id)
+    }
+
+    fn has_section_of(&self, path: &str) -> bool {
+        let prefix = format!("{path}#");
+        let mut following = self.sections.range(prefix.clone()..);
+        following.next().is_some_and(|id| id.starts_with(&prefix))
+    }
 }
 
 /// Resolve selectors into a [`Selection`], appending one diagnostic per
-/// rejected selector. `links --sections` (`sections_only`) contributes only
-/// section nodes and rejects section selectors; `links` and `unlinked`
-/// contribute every node and resolve section selectors. File selectors —
+/// rejected selector. `links --sections` (`sections_only`) rejects section
+/// selectors; `links` and `unlinked` resolve them. File selectors —
 /// paths and globs — share one interpretation so new selector features apply
 /// to all three. Under `ignore_unmanaged`, a selector naming a path outside
 /// the managed set is skipped without a diagnostic; a managed path keeps its
 /// rejection.
-fn resolve_selectors(
-    project: &Project,
+fn resolve_selectors<'a>(
+    project: &'a Project,
     request: &Request,
     sections_only: bool,
     diagnostics: &mut Diagnostics,
-) -> Selection {
+) -> Selection<'a> {
     let Request {
         selectors,
         ignore_unmanaged,
     } = request;
     let mut selection = Selection::default();
-    let eligible = |node: &&Node| !sections_only || node.kind == NodeKind::Section;
+    let mut section_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     if selectors.is_empty() {
-        selection.nodes.extend(
-            project
-                .nodes
-                .values()
-                .filter(&eligible)
-                .map(|n| n.id.clone()),
-        );
-        selection.files.extend(project.files.keys().cloned());
+        selection
+            .files
+            .extend(project.files.keys().map(String::as_str));
     }
     for input in selectors.iter().collect::<BTreeSet<_>>() {
         let normalized = match normalize_selector(&project.root, input) {
@@ -179,55 +184,56 @@ fn resolve_selectors(
                     None,
                     format!("section does not exist: {selector}"),
                 ));
-            } else if !project.nodes.contains_key(selector) {
-                if !*ignore_unmanaged || project.manages(path) {
-                    if project.manages(path) || directory(&project.root, path) {
-                        let mut diagnostic = QueryDiagnostic::new(
-                            DiagnosticCode::Selector,
-                            path,
-                            None,
-                            format!("section does not exist: {selector}"),
-                        );
-                        diagnostic.candidates = section_candidates(project, path, fragment);
-                        diagnostics.push(diagnostic);
-                    } else {
-                        diagnostics.push(QueryDiagnostic::new(
-                            DiagnosticCode::Selector,
-                            path,
-                            None,
-                            unmanaged_message(project, path),
-                        ));
-                    }
+                continue;
+            }
+            let ids = section_ids.entry(path.to_owned()).or_insert_with(|| {
+                let nodes = project.nodes_in(path).into_iter();
+                nodes.map(|n| n.id).collect()
+            });
+            if ids.contains(selector) {
+                selection.sections.insert(selector.to_owned());
+            } else if !*ignore_unmanaged || project.manages(path) {
+                if project.manages(path) || directory(&project.root, path) {
+                    let mut diagnostic = QueryDiagnostic::new(
+                        DiagnosticCode::Selector,
+                        path,
+                        None,
+                        format!("section does not exist: {selector}"),
+                    );
+                    diagnostic.candidates = section_candidates(project, path, fragment);
+                    diagnostics.push(diagnostic);
+                } else {
+                    diagnostics.push(QueryDiagnostic::new(
+                        DiagnosticCode::Selector,
+                        path,
+                        None,
+                        unmanaged_message(project, path),
+                    ));
                 }
-            } else {
-                selection.nodes.insert(selector.to_owned());
             }
             continue;
         }
-        let is_directory = pattern.is_none()
-            && !project.files.contains_key(path)
-            && directory(&project.root, path);
-        let names = |file: &str| match &pattern {
-            Some(pattern) => pattern.matches(file),
-            None if is_directory => under(file, path),
-            None => file == path,
+        let files: Vec<&str> = if let Some(pattern) = &pattern {
+            let files = project.files.keys().map(String::as_str);
+            files.filter(|file| pattern.matches(file)).collect()
+        } else if let Some((file, _)) = project.files.get_key_value(path) {
+            vec![file]
+        } else if directory(&project.root, path) {
+            with_prefix(&project.files, format!("{path}/"))
+                .map(|(file, _)| file.as_str())
+                .collect()
+        } else {
+            if !*ignore_unmanaged || project.manages(path) {
+                diagnostics.push(QueryDiagnostic::new(
+                    DiagnosticCode::Selector,
+                    path,
+                    None,
+                    unmanaged_message(project, path),
+                ));
+            }
+            continue;
         };
-        if pattern.is_some() || is_directory || project.files.contains_key(path) {
-            let files = project.files.keys().filter(|f| names(f));
-            selection.files.extend(files.cloned());
-            let nodes = project
-                .nodes
-                .values()
-                .filter(|n| eligible(n) && names(&n.path));
-            selection.nodes.extend(nodes.map(|n| n.id.clone()));
-        } else if !*ignore_unmanaged || project.manages(path) {
-            diagnostics.push(QueryDiagnostic::new(
-                DiagnosticCode::Selector,
-                path,
-                None,
-                unmanaged_message(project, path),
-            ));
-        }
+        selection.files.extend(files);
     }
     selection
 }
@@ -252,73 +258,97 @@ fn unmanaged_message(project: &Project, path: &str) -> String {
     format!("file is not a discovered managed file: {path} ({reasons}); {MANAGE_GUIDANCE}")
 }
 
-pub fn links(project: &Project, request: &Request, include_content: bool) -> Graph {
-    let mut diagnostics = project.diagnostics.clone();
-    let selection = resolve_selectors(project, request, false, &mut diagnostics);
-    let edges: Vec<_> = project
-        .edges
-        .iter()
-        .filter(|e| selection.nodes.contains(&e.source) || selection.nodes.contains(&e.target))
-        .cloned()
+pub fn links(mut project: Project, request: &Request, include_content: bool) -> Graph {
+    let mut diagnostics = std::mem::take(&mut project.diagnostics);
+    let selection = resolve_selectors(&project, request, false, &mut diagnostics);
+    // Without a selector, no node stands out as selected.
+    let explicit = !request.selectors.is_empty();
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    let codes = selection.files.iter().copied();
+    let mut codes: BTreeSet<_> = codes
+        .filter(|file| project.files[*file].document.is_none())
         .collect();
-    let mut retained = selection.nodes.clone();
-    for edge in &edges {
-        retained.insert(edge.source.clone());
-        retained.insert(edge.target.clone());
+    let selected_codes = codes.clone();
+    for (path, file) in &project.files {
+        if file.document.is_none() {
+            continue;
+        }
+        let links = project.links.get(path).map_or(&[][..], Vec::as_slice);
+        let whole = selection.files.contains(path.as_str());
+        let linked = || {
+            let mut targets = links.iter().map(|l| l.target.as_str());
+            targets.any(|target| selected_codes.contains(target))
+        };
+        if !whole && !selection.has_section_of(path) && !linked() {
+            continue;
+        }
+        let mut links = links.iter().peekable();
+        for (index, mut node) in project.nodes_in(path).into_iter().enumerate() {
+            node.selected = whole || selection.sections.contains(&node.id);
+            let mut keep = node.selected;
+            while let Some(link) = links.next_if(|l| l.section == index) {
+                if node.selected || selected_codes.contains(link.target.as_str()) {
+                    keep = true;
+                    codes.insert(&link.target);
+                    edges.push(Edge {
+                        source: node.id.clone(),
+                        target: link.target.clone(),
+                    });
+                }
+            }
+            node.selected &= explicit;
+            if keep {
+                nodes.push(node);
+            }
+        }
     }
-    let explicitly_selected = if request.selectors.is_empty() {
-        BTreeSet::new()
-    } else {
-        selection.nodes.clone()
-    };
-    graph(
-        project,
-        retained,
-        &explicitly_selected,
-        edges,
-        diagnostics,
-        include_content,
-    )
+    for path in codes {
+        let selected = explicit && selected_codes.contains(path);
+        let found = project.nodes_in(path).into_iter();
+        nodes.extend(found.map(|node| Node { selected, ..node }));
+    }
+    edges.sort();
+    graph(&project, nodes, edges, diagnostics, include_content)
 }
 
 /// The section IDs of the selected files, without traversing any link edges.
-pub fn sections(project: &Project, request: &Request, include_content: bool) -> Graph {
-    let mut diagnostics = project.diagnostics.clone();
-    let selection = resolve_selectors(project, request, true, &mut diagnostics);
-    graph(
-        project,
-        selection.nodes.clone(),
-        &selection.nodes,
-        Vec::new(),
-        diagnostics,
-        include_content,
-    )
+pub fn sections(mut project: Project, request: &Request, include_content: bool) -> Graph {
+    let mut diagnostics = std::mem::take(&mut project.diagnostics);
+    let selection = resolve_selectors(&project, request, true, &mut diagnostics);
+    let mut nodes = Vec::new();
+    for path in &selection.files {
+        let found = project.nodes_in(path).into_iter();
+        let sections = found.filter(|n| n.kind == NodeKind::Section);
+        nodes.extend(sections.map(|node| Node {
+            selected: true,
+            ..node
+        }));
+    }
+    graph(&project, nodes, Vec::new(), diagnostics, include_content)
 }
 
 fn graph(
     project: &Project,
-    retained: BTreeSet<String>,
-    selected: &BTreeSet<String>,
+    mut nodes: Vec<Node>,
     edges: Vec<Edge>,
     mut diagnostics: Diagnostics,
     include_content: bool,
 ) -> Graph {
-    let mut nodes: Vec<_> = retained
-        .iter()
-        .filter_map(|id| project.nodes.get(id).cloned())
-        .collect();
-    for node in &mut nodes {
-        node.selected = selected.contains(&node.id);
-    }
-    nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
+    sort_nodes(&mut nodes);
+    let contents = include_content.then(|| content_blocks(project, &mut nodes, &mut diagnostics));
     diagnostics.dedup();
-    let contents = include_content.then(|| content_blocks(project, &mut nodes));
     Graph {
         nodes,
         edges,
         diagnostics,
         contents,
     }
+}
+
+/// Callers add whole files, so the sort finds runs that are in order already.
+fn sort_nodes(nodes: &mut [Node]) {
+    nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
 }
 
 /// The longest candidate list a failed section selector reports.
@@ -344,7 +374,9 @@ fn section_candidates(project: &Project, path: &str, fragment: &str) -> Vec<Stri
     let suffix = format!("/{normalized}");
     let mut candidates = Vec::new();
     let mut rest = Vec::new();
-    for id in project.nodes.keys() {
+    let mut nodes = project.nodes_in(path);
+    nodes.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    for Node { id, .. } in &nodes {
         let Some(relative) = id.strip_prefix(&prefix) else {
             continue;
         };
@@ -392,130 +424,125 @@ fn edit_distance(a: &str, b: &str) -> usize {
     previous[b.len()]
 }
 
-fn content_blocks(project: &Project, nodes: &mut [Node]) -> Vec<ContentBlock> {
-    let mut ranges: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
-    for node in nodes.iter() {
-        ranges
-            .entry(node.path.clone())
-            .or_default()
-            .push((node.start, node.end));
+/// The text of `nodes`, which are sorted by path and line, with each source range
+/// once. Also points each node at its block.
+fn content_blocks(
+    project: &Project,
+    nodes: &mut [Node],
+    diagnostics: &mut Diagnostics,
+) -> Vec<ContentBlock> {
+    let wanted = nodes.iter().map(|n| n.path.as_str()).collect();
+    let (mut texts, changed) = project.texts(&wanted);
+    for diagnostic in changed {
+        diagnostics.push(diagnostic);
     }
     let mut blocks = Vec::new();
-    for (path, mut ranges) in ranges {
-        ranges.sort_unstable();
-        let mut merged: Vec<(usize, usize)> = Vec::new();
-        for (start, end) in ranges {
-            if let Some(last) = merged
-                .last_mut()
-                .filter(|last| start < last.1 || (start == last.0 && end == last.1))
-            {
-                last.1 = last.1.max(end);
-            } else {
-                merged.push((start, end));
-            }
-        }
-        let source = &project.files[&path].text;
-        for (start, end) in merged {
-            let start_line = line_at(source, start);
-            let end_line = last_line(source, start, end);
-            let id = format!("{path}:{start_line}-{end_line}");
-            for node in nodes
-                .iter_mut()
-                .filter(|n| n.path == path && n.start >= start && n.end <= end)
-            {
-                node.content = Some(ContentReference {
-                    block: id.clone(),
-                    start_line: node.line,
-                    end_line: node.end_line,
-                });
-            }
-            blocks.push(ContentBlock {
-                id,
-                path: path.clone(),
-                start_line,
-                end_line,
-                text: source[start..end].to_string(),
+    for nodes in nodes.chunk_by_mut(|a, b| a.path == b.path) {
+        let path = nodes[0].path.clone();
+        let Some(mut source) = texts.remove(&path) else {
+            continue;
+        };
+        // Sections either nest or are apart, so a node that starts inside the
+        // open block also ends there.
+        let first = blocks.len();
+        for node in nodes {
+            let open = blocks[first..]
+                .last()
+                .filter(|b: &&ContentBlock| node.line <= b.end_line);
+            let id = match open {
+                Some(block) => block.id.clone(),
+                None => {
+                    let id = format!("{path}:{}-{}", node.line, node.end_line);
+                    blocks.push(ContentBlock {
+                        id: id.clone(),
+                        path: path.clone(),
+                        start_line: node.line,
+                        end_line: node.end_line,
+                        text: if node.end - node.start == source.len() {
+                            std::mem::take(&mut source)
+                        } else {
+                            source[node.start..node.end].to_owned()
+                        },
+                    });
+                    id
+                }
+            };
+            node.content = Some(ContentReference {
+                block: id,
+                start_line: node.line,
+                end_line: node.end_line,
             });
         }
     }
     blocks
 }
 
-pub fn unlinked(project: &Project, request: &Request) -> Graph {
-    let mut diagnostics = project.diagnostics.clone();
-    let selection = resolve_selectors(project, request, false, &mut diagnostics);
-    let linked: BTreeSet<_> = project.edges.iter().map(|e| e.source.as_str()).collect();
-    let linked_code: BTreeSet<_> = project.edges.iter().map(|e| e.target.as_str()).collect();
+pub fn unlinked(mut project: Project, request: &Request) -> Graph {
+    let mut diagnostics = std::mem::take(&mut project.diagnostics);
+    let selection = resolve_selectors(&project, request, false, &mut diagnostics);
+    let links = project.links.values().flatten();
+    let linked_code: BTreeSet<_> = links.map(|l| l.target.as_str()).collect();
     let mut nodes = Vec::new();
-    for node in project.nodes.values().filter(|n| n.kind == NodeKind::Code) {
-        if !linked_code.contains(node.id.as_str()) {
-            nodes.push(node.clone());
-        }
-    }
     for (path, file) in &project.files {
         let Some(document) = &file.document else {
+            if !linked_code.contains(path.as_str()) {
+                nodes.extend(project.nodes_in(path));
+            }
             continue;
         };
-        let mut sections: Vec<_> = project
-            .nodes
-            .values()
-            .filter(|n| n.path == *path && n.kind == NodeKind::Section)
-            .collect();
-        sections.sort_by_key(|n| n.line);
-        let mut regions: BTreeMap<String, Node> = BTreeMap::new();
-        for section in &sections {
-            if linked.contains(section.id.as_str())
-                || section.parents.iter().any(|p| linked.contains(p.as_str()))
-            {
+        let sections = project.nodes_in(path);
+        let mut is_linked = vec![false; sections.len()];
+        for link in project.links.get(path).into_iter().flatten() {
+            is_linked[link.section] = true;
+        }
+        let mut regions: Vec<Option<Node>> = Vec::with_capacity(sections.len());
+        for (index, mut node) in sections.into_iter().enumerate() {
+            let ancestors = &document.sections[index].ancestors;
+            if is_linked[index] || ancestors.iter().any(|&a| is_linked[a]) {
+                regions.push(None);
                 continue;
             }
-            let mut node = (*section).clone();
-            let mut cursor = node.start;
+            let mut cursor = node.line;
             // A valid link covers the entire descendant subtree, not its ancestors.
-            for covered in sections.iter().filter(|s| {
-                linked.contains(s.id.as_str()) && s.start >= node.start && s.end <= node.end
-            }) {
+            let after = document.sections.iter().zip(&is_linked).skip(index + 1);
+            for (covered, _) in after
+                .take_while(|(s, _)| s.source.end <= node.end)
+                .filter(|(_, linked)| **linked)
+            {
                 // Annotation lines attached to a linked child belong to that child.
-                let cut = document
-                    .sections
-                    .iter()
-                    .find(|s| s.line == covered.line)
-                    .and_then(|s| s.annotations.iter().map(|a| a.line).min())
-                    .map_or(covered.start, |line| {
-                        line_start(&file.text, line).min(covered.start)
-                    });
+                let cut = covered.annotations.first().map_or(covered.line, |a| a.line);
                 if cut > cursor {
                     node.regions.push(Region {
-                        start_line: line_at(&file.text, cursor),
-                        end_line: line_at(&file.text, cut - 1),
+                        start_line: cursor,
+                        end_line: cut - 1,
                     });
                 }
-                cursor = cursor.max(covered.end);
+                cursor = cursor.max(covered.end_line + 1);
             }
-            if cursor < node.end {
+            if cursor <= node.end_line {
                 node.regions.push(Region {
-                    start_line: line_at(&file.text, cursor),
-                    end_line: line_at(&file.text, node.end - 1),
+                    start_line: cursor,
+                    end_line: node.end_line,
                 });
             }
-            regions.insert(section.id.clone(), node);
+            regions.push(Some(node));
         }
         // Build bottom-up so each unlinked topmost section carries its hierarchy.
-        for section in sections.iter().rev() {
-            if let Some(node) = regions.remove(&section.id) {
-                if let Some(parent) = section.parents.last().and_then(|p| regions.get_mut(p)) {
-                    parent.children.insert(0, node);
-                } else {
-                    nodes.push(node);
-                }
+        while let Some(region) = regions.pop() {
+            let Some(mut node) = region else {
+                continue;
+            };
+            node.children.reverse();
+            let parent = document.sections[regions.len()].ancestors.last();
+            if let Some(parent) = parent.and_then(|&p| regions[p].as_mut()) {
+                parent.children.push(node);
+            } else {
+                nodes.push(node);
             }
         }
-        let end = document
-            .sections
-            .first()
-            .map_or(file.text.len(), |s| s.source.start);
-        if meaningful(&file.text[..end]) {
-            let end_line = last_line(&file.text, 0, end);
+        if file.preamble {
+            let first = document.sections.first();
+            let end_line = first.map_or(file.end_line, |s| s.line - 1);
             nodes.push(Node {
                 id: format!("{path}#@preamble"),
                 kind: NodeKind::Preamble,
@@ -533,12 +560,12 @@ pub fn unlinked(project: &Project, request: &Request) -> Graph {
                 }],
                 selected: false,
                 start: 0,
-                end,
+                end: first.map_or(file.length, |s| s.source.start),
             });
         }
     }
     let mut nodes = keep_selected(nodes, &selection);
-    nodes.sort_by(|a, b| (&a.path, a.line, &a.id).cmp(&(&b.path, b.line, &b.id)));
+    sort_nodes(&mut nodes);
     diagnostics.dedup();
     Graph {
         nodes,
@@ -553,58 +580,14 @@ pub fn unlinked(project: &Project, request: &Request) -> Graph {
 /// any other item is replaced by the children that survive, so a selected
 /// subtree stands alone. A preamble survives only through `selection.files`,
 /// never through one of its file's sections.
-fn keep_selected(nodes: Vec<Node>, selection: &Selection) -> Vec<Node> {
+fn keep_selected(nodes: Vec<Node>, selection: &Selection<'_>) -> Vec<Node> {
     let mut kept = Vec::new();
     for node in nodes {
-        if selection.files.contains(&node.path) || selection.nodes.contains(&node.id) {
+        if selection.contains(&node) {
             kept.push(node);
         } else {
             kept.extend(keep_selected(node.children, selection));
         }
     }
     kept
-}
-
-pub(crate) fn line_start(text: &str, line: usize) -> usize {
-    if line <= 1 {
-        return 0;
-    }
-    text.match_indices('\n')
-        .nth(line - 2)
-        .map_or(text.len(), |(i, _)| i + 1)
-}
-
-fn meaningful(text: &str) -> bool {
-    let mut comment = false;
-    for line in text.lines() {
-        if !comment
-            && (line.starts_with("    ") || line.starts_with('\t'))
-            && !line.trim().is_empty()
-        {
-            return true;
-        }
-        let mut rest = line;
-        loop {
-            if comment {
-                if let Some(end) = rest.find("-->") {
-                    rest = &rest[end + 3..];
-                    comment = false;
-                } else {
-                    break;
-                }
-            } else if let Some(start) = rest.find("<!--") {
-                if !rest[..start].trim().is_empty() {
-                    return true;
-                }
-                rest = &rest[start + 4..];
-                comment = true;
-            } else {
-                if !rest.trim().is_empty() {
-                    return true;
-                }
-                break;
-            }
-        }
-    }
-    false
 }
