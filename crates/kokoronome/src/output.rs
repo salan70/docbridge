@@ -1,38 +1,39 @@
 use serde::{ser::SerializeStruct, Serialize, Serializer};
 use std::{cmp::Ordering, fmt};
 
-/// The diagnostic codes of the public contract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DiagnosticCode {
-    Annotation,
-    Configuration,
-    InvalidPath,
-    Link,
-    ReadDirectory,
-    ReadFile,
-    ReadMetadata,
-    Review,
-    Selector,
-    UnsafePath,
-    Usage,
+/// Declares each code with its public name once.
+macro_rules! diagnostic_codes {
+    ($($code:ident = $name:literal,)*) => {
+        /// The diagnostic codes of the public contract.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum DiagnosticCode {
+            $($code,)*
+        }
+
+        impl DiagnosticCode {
+            pub const ALL: &[Self] = &[$(Self::$code,)*];
+
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$code => $name,)*
+                }
+            }
+        }
+    };
 }
 
-impl DiagnosticCode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Annotation => "annotation",
-            Self::Configuration => "configuration",
-            Self::InvalidPath => "invalid-path",
-            Self::Link => "link",
-            Self::ReadDirectory => "read-directory",
-            Self::ReadFile => "read-file",
-            Self::ReadMetadata => "read-metadata",
-            Self::Review => "review",
-            Self::Selector => "selector",
-            Self::UnsafePath => "unsafe-path",
-            Self::Usage => "usage",
-        }
-    }
+diagnostic_codes! {
+    Annotation = "annotation",
+    Configuration = "configuration",
+    InvalidPath = "invalid-path",
+    Link = "link",
+    ReadDirectory = "read-directory",
+    ReadFile = "read-file",
+    ReadMetadata = "read-metadata",
+    Review = "review",
+    Selector = "selector",
+    UnsafePath = "unsafe-path",
+    Usage = "usage",
 }
 
 impl fmt::Display for DiagnosticCode {

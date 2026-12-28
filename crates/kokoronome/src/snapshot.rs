@@ -16,11 +16,19 @@ pub(crate) struct Snapshot {
     pub(crate) invalid: BTreeSet<Vec<u8>>,
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
+#[expect(
+    clippy::disallowed_methods,
+    reason = "This is the one place that runs a program."
+)]
+fn git_command(root: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     command.current_dir(root).args(args);
     command.env("GIT_NO_REPLACE_OBJECTS", "1");
     command
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
+    git_command(root, args)
         .output()
         .map_err(|error| format!("cannot run git: {error}"))
 }
@@ -205,10 +213,7 @@ pub(crate) fn blobs(
     if ids.is_empty() {
         return Ok(BTreeMap::new());
     }
-    let mut child = Command::new("git")
-        .current_dir(root)
-        .args(["cat-file", "--batch"])
-        .env("GIT_NO_REPLACE_OBJECTS", "1")
+    let mut child = git_command(root, &["cat-file", "--batch"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -273,6 +278,7 @@ fn parse_blobs(
 }
 
 #[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "A test prepares its files.")]
 mod tests {
     use super::*;
 
@@ -286,19 +292,9 @@ mod tests {
     #[test]
     fn reads_initial_staged_raw_blob() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(dir.path())
-            .status()
-            .unwrap()
-            .success());
+        checked(dir.path(), &["init", "-q"]).unwrap();
         std::fs::write(dir.path().join("file"), b"raw\n").unwrap();
-        assert!(Command::new("git")
-            .args(["add", "file"])
-            .current_dir(dir.path())
-            .status()
-            .unwrap()
-            .success());
+        checked(dir.path(), &["add", "file"]).unwrap();
         let (before, after) = snapshots(dir.path(), &ReviewSource::Staged).unwrap();
         assert!(before.files.is_empty());
         let ids = after.files.values().cloned().collect();

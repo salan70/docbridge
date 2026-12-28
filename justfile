@@ -53,8 +53,10 @@ lint-markdown:
 lint-shell:
     just shell-sources | xargs -0 shellcheck --severity=style
 
+# zizmor rejects high-severity risks, such as an action without a pinned commit or `pull_request_target`.
 lint-actions:
     actionlint
+    zizmor --offline --quiet --min-severity high .
 
 # Cargo may need root privileges to write build output in a mounted checkout.
 test_runner := 'target."cfg(unix)".runner = "setpriv --bounding-set=-dac_override,-dac_read_search"'

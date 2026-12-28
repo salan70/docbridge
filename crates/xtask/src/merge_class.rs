@@ -57,14 +57,22 @@ const OWNER: [(&str, &[&str]); 5] = [
 
 /// Every other path that an agent may change, as a prefix and a suffix. A path
 /// in neither list needs the owner, such as a tool configuration in a source directory.
-const AGENT: [(&str, &str); 7] = [
+const AGENT: [(&str, &str); 8] = [
     ("CHANGELOG", ".md"),
     ("README", ".md"),
     ("crates/kokoronome/guides/", ".md"),
     ("crates/kokoronome/src/", ".rs"),
     ("crates/kokoronome/tests/", ".rs"),
+    ("crates/kokoronome/tests/public_contract", ".txt"),
     ("docs/contributing/architecture", ".md"),
     ("docs/specs/", ".md"),
+];
+
+/// Files that hold the public contract. A new line extends it; a removed or
+/// changed line can break a user.
+const CONTRACT: [&str; 2] = [
+    "crates/kokoronome/tests/public_contract.rs",
+    "crates/kokoronome/tests/public_contract.txt",
 ];
 
 const SUPPRESSIONS: [&str; 11] = [
@@ -156,6 +164,18 @@ pub fn classify(
     }
     if tests < 0 {
         reasons.insert(format!("removes {} more tests than it adds", -tests));
+    }
+
+    let counts = ["diff", "--no-renames", "--numstat", &base, &head, "--"];
+    for line in git(&[&counts[..], &CONTRACT].concat())?.lines() {
+        let mut fields = line.split('\t').skip(1);
+        if let (Some(removed), Some(path)) = (fields.next(), fields.next()) {
+            if removed != "0" {
+                reasons.insert(format!(
+                    "{path}: removes {removed} lines of the public contract"
+                ));
+            }
+        }
     }
 
     let range = format!("{base}..{head}");
@@ -347,6 +367,23 @@ mod tests {
         fs::remove_file(repo.root().join(TESTS)).unwrap();
         repo.commit("🔥 chore: Remove it");
         assert!(repo.classify().unwrap().contains("deletes a test file"));
+    }
+
+    #[test]
+    fn the_public_contract_only_grows_without_the_owner() {
+        for name in super::CONTRACT {
+            let repo = Repo::new();
+            repo.write(name, "a\nb\n");
+            repo.commit("✨ feat: Add a contract");
+            repo.git(&["branch", "--force", "base"]);
+            repo.write(name, "a\nnew\nb\n");
+            repo.commit("✨ feat: Extend it");
+            assert_eq!(repo.classify().unwrap(), "agent", "{name}");
+            repo.write(name, "a\nnew\nchanged\n");
+            repo.commit("🐛 fix: Change it");
+            let expected = format!("owner\n{name}: removes 1 lines of the public contract");
+            assert_eq!(repo.classify().unwrap(), expected);
+        }
     }
 
     #[test]

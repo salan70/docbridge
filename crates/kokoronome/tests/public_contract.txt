@@ -1,0 +1,126 @@
+command --help
+command --version
+command deinit
+command deinit --dry-run
+command docs
+command docs list
+command docs show commands
+command help
+command help links
+command init
+command init --claude
+command init --dry-run
+command init --force
+command init --root
+command init --yes
+command links
+command links --ignore-unmanaged
+command links --include-content
+command links --json
+command links --root
+command links --sections
+command links --stdin
+command review
+command review --base
+command review --include-content
+command review --json
+command review --root
+command review --staged
+command unlinked
+command unlinked --ignore-unmanaged
+command unlinked --json
+command unlinked --root
+command unlinked --stdin
+command validate
+command validate --json
+command validate --root
+diagnostic annotation
+diagnostic configuration
+diagnostic invalid-path
+diagnostic link
+diagnostic read-directory
+diagnostic read-file
+diagnostic read-metadata
+diagnostic review
+diagnostic selector
+diagnostic unsafe-path
+diagnostic usage
+json links.complete boolean
+json links.contents array
+json links.contents[].end_line number
+json links.contents[].id string
+json links.contents[].path string
+json links.contents[].start_line number
+json links.contents[].text string
+json links.diagnostics array
+json links.diagnostics[].candidates array
+json links.diagnostics[].candidates[] string
+json links.diagnostics[].code string
+json links.diagnostics[].line number
+json links.diagnostics[].message string
+json links.diagnostics[].path string
+json links.edges array
+json links.edges[].source string
+json links.edges[].target string
+json links.nodes array
+json links.nodes[].content.block string
+json links.nodes[].content.end_line number
+json links.nodes[].content.start_line number
+json links.nodes[].end_line number
+json links.nodes[].id string
+json links.nodes[].kind = code
+json links.nodes[].kind = section
+json links.nodes[].level number
+json links.nodes[].line number
+json links.nodes[].parents array
+json links.nodes[].parents[] string
+json links.nodes[].path string
+json links.nodes[].title string
+json review.candidates array
+json review.candidates[].changed_code array
+json review.candidates[].changed_code[] string
+json review.candidates[].content string
+json review.candidates[].end_line number
+json review.candidates[].id string
+json review.candidates[].line number
+json review.candidates[].path string
+json review.complete boolean
+json review.diagnostics array
+json review.diagnostics[].code string
+json review.diagnostics[].line number
+json review.diagnostics[].message string
+json review.diagnostics[].path string
+json unlinked.complete boolean
+json unlinked.diagnostics array
+json unlinked.diagnostics[].candidates array
+json unlinked.diagnostics[].candidates[] string
+json unlinked.diagnostics[].code string
+json unlinked.diagnostics[].line number
+json unlinked.diagnostics[].message string
+json unlinked.diagnostics[].path string
+json unlinked.edges array
+json unlinked.nodes array
+json unlinked.nodes[].children array
+json unlinked.nodes[].end_line number
+json unlinked.nodes[].id string
+json unlinked.nodes[].kind = code
+json unlinked.nodes[].kind = preamble
+json unlinked.nodes[].kind = section
+json unlinked.nodes[].level number
+json unlinked.nodes[].line number
+json unlinked.nodes[].parents array
+json unlinked.nodes[].parents[] string
+json unlinked.nodes[].path string
+json unlinked.nodes[].regions array
+json unlinked.nodes[].regions[].end_line number
+json unlinked.nodes[].regions[].start_line number
+json unlinked.nodes[].title string
+json validate.diagnostics array
+json validate.diagnostics[].code string
+json validate.diagnostics[].line number
+json validate.diagnostics[].message string
+json validate.diagnostics[].path string
+json validate.summary.complete boolean
+json validate.summary.errors number
+json validate.summary.files number
+json validate.summary.links number

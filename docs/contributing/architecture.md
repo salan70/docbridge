@@ -9,9 +9,9 @@ The `kokoronome` crate is the CLI and its library. The unpublished `xtask` crate
 ## Entry point
 
 Only `main.rs` touches stdin, the terminal, and process exit. The library returns text and an exit code.
-Clippy rejects `print!` and `std::process::exit` in the library, but not `std::io::stdout().write_all`, so check for that in review.
+`crates/kokoronome/clippy.toml` lists the calls that only one module may make, and why.
 
-To add a command, update the `Invocation` enum, the parser, and `HELP` in `cli.rs`, and the Commands guide.
+To add a command, update the `Invocation` enum, the parser, and `HELP` in `cli.rs`, the Commands guide, and `COMMANDS` in `tests/public_contract.rs`.
 
 <!-- @code crates/kokoronome/src/config.rs -->
 <!-- @code crates/kokoronome/src/project.rs -->
@@ -43,7 +43,11 @@ Every read of a managed file goes through `paths.rs`, which owns path safety. `l
 
 <!-- @code crates/xtask/src/main.rs -->
 <!-- @code crates/xtask/src/release.rs -->
+<!-- @code crates/xtask/src/skill_check.rs -->
+<!-- @code crates/xtask/src/content_check.rs -->
+<!-- @code crates/xtask/src/commit_message.rs -->
+<!-- @code crates/xtask/src/merge_class.rs -->
 
 ## Repository automation
 
-`xtask` implements `just release`, `just skill-check`, `just content-check`, and the `commit-msg` hook.
+`xtask` implements `just release`, `just skill-check`, `just content-check`, `just merge-class`, and the `commit-msg` hook.

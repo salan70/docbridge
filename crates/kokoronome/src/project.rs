@@ -158,7 +158,8 @@ pub(crate) fn classify(config: &Config, relative: &str) -> Result<Managed, Vec<U
 impl Project {
     pub fn load(root: &Path) -> Result<Self, String> {
         let root = fs::canonicalize(root).map_err(|e| format!("project root: {e}"))?;
-        if !root.is_dir() {
+        let metadata = fs::symlink_metadata(&root).map_err(|e| format!("project root: {e}"))?;
+        if !metadata.is_dir() {
             return Err("project root is not a directory".into());
         }
         let config = Config::load(&root)?;
