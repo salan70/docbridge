@@ -351,7 +351,8 @@ fn a_damaged_blob_reports_the_error_that_git_printed() {
     let id = String::from_utf8(id).unwrap();
     let object = p.join(format!(".git/objects/{}/{}", &id[..2], id[2..].trim()));
     let bytes = std::fs::read(&object).unwrap();
-    std::fs::remove_file(&object).unwrap();
+    // Git makes objects read-only, and Windows does not delete such a file.
+    std::fs::rename(&object, p.join("object")).unwrap();
     std::fs::write(&object, &bytes[..bytes.len() / 2]).unwrap();
     let output = p.run(&["review", "--staged"]);
     assert_eq!(output.status.code(), Some(1));
