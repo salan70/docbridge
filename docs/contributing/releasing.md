@@ -12,7 +12,7 @@ The workflow publishes only after it has built, smoke-tested, attested, and re-c
 
 ## Recover from a failure
 
-- `prepare` or `build` failed: nothing was created. Fix the cause and dispatch again.
+- `prepare` or `build` failed: nothing was created. Fix the cause and dispatch again. If a job got no runner, wait for the **Rerun** workflow first.
 - `publish` failed: check the release first. If it is published, do not delete it. If it is a draft, delete it with `gh release delete vX.Y.Z --yes` and dispatch again from the same commit. To release another commit, delete the tag first.
 - A published release is wrong: release a higher version. Do not delete or edit the assets.
 

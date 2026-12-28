@@ -1,0 +1,81 @@
+name: Rerun
+
+# GitHub sometimes assigns no runner to a queued job, mostly on macOS arm64, and
+# cancels the job after 15 minutes. This workflow reruns that job and the jobs that
+# need it. It never reruns a job that started, so a failed test stays failed.
+
+on:
+  # Runs from `main` with a write token. It reads only IDs and states from the
+  # GitHub API, and never checks out or runs code from the pull request.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI, Release vNext]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: rerun jobs without a runner
+    # One workflow run handles every later attempt, so it starts only for the first.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API: repos/${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      MAX_RERUNS: 5
+    steps:
+      - name: Rerun until every job had a runner
+        run: |
+          set -o pipefail
+          shopt -s inherit_errexit
+
+          # The ID of the first job of the latest attempt that got no runner, or nothing.
+          job_without_runner() {
+            local jobs job message
+            jobs="$(gh api "$API/actions/runs/$RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "") | .id')"
+            for job in $jobs; do
+              message="$(gh api "$API/check-runs/$job/annotations" --jq '.[].message')"
+              if [[ "$message" == *"not acquired by Runner"* ]]; then
+                echo "$job"
+                return
+              fi
+            done
+          }
+
+          # Rerunning an old run would cancel the newer run of the same branch.
+          newest_run() {
+            local run
+            run="$(gh api "$API/actions/runs/$RUN_ID")"
+            gh api -X GET "$API/actions/workflows/$(jq .workflow_id <<<"$run")/runs" \
+              -f event="$(jq -r .event <<<"$run")" -f branch="$(jq -r .head_branch <<<"$run")" -F per_page=100 |
+              jq --argjson run "$run" '[.workflow_runs[] | select(.head_repository.id == $run.head_repository.id) | .id] | max'
+          }
+
+          for ((attempt = 1; attempt <= MAX_RERUNS; attempt++)); do
+            job="$(job_without_runner)"
+            if [ -z "$job" ]; then
+              echo "Every job had a runner."
+              exit 0
+            fi
+            newest="$(newest_run)"
+            if [ "$newest" != "$RUN_ID" ]; then
+              echo "A newer run replaced this one."
+              exit 0
+            fi
+            echo "Rerun $attempt of $MAX_RERUNS: job $job"
+            gh api -X POST "$API/actions/jobs/$job/rerun" --silent
+            until [ "$(gh api "$API/actions/runs/$RUN_ID" --jq "\"\(.run_attempt > $attempt) \(.status)\"")" = "true completed" ]; do
+              sleep 60
+            done
+          done
+          job="$(job_without_runner)"
+          if [ -n "$job" ]; then
+            echo "::error::GitHub assigned no runner in $MAX_RERUNS reruns. Rerun the failed jobs later."
+            exit 1
+          fi

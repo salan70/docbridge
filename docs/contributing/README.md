@@ -43,6 +43,7 @@ Run `just verify` before you report a change complete. `just format` fixes forma
 | Dependencies                   | `just audit`                                 |
 
 CI also tests the five release targets natively. A pass on your machine does not cover Windows.
+If GitHub assigns no runner to a job, the **Rerun** workflow reruns that job up to five times. Wait for it instead of rerunning by hand.
 
 If you change the Skill text in `crates/kokoronome/src/lifecycle.rs`, run `cargo run -p kokoronome -- init --force --yes` to update the checked-in copy.
 
