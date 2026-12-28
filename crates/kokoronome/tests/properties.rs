@@ -215,7 +215,7 @@ proptest! {
     ) {
         // Without this, few documents would link to changed code.
         for (path, target) in DOCS.into_iter().zip(targets) {
-            let text = format!("# Linked\n<!-- @code {target} -->\n{}", before[path]);
+            let text = format!("<!-- @code {target} -->\n# Linked\n{}", before[path]);
             before.insert(path.to_owned(), text);
         }
         for (path, _) in DOCS.iter().zip(keep).filter(|(_, keep)| *keep) {
