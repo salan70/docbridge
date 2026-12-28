@@ -203,6 +203,20 @@ fn validates_required_exact_configuration_and_usage_exit_codes() {
 }
 
 #[test]
+fn a_comment_marker_in_the_text_does_not_hide_a_broken_link() {
+    let p = project();
+    p.write(
+        "docs/comments.md",
+        "# Comments\nWrite `<!--` first.\n<!-- @code src/missing.ts -->\n## Upload\n",
+    );
+    let (o, v) = p.json(&["validate", "--json"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(v["diagnostics"][0]["code"], "link");
+    assert_eq!(v["diagnostics"][0]["path"], "docs/comments.md");
+    assert_eq!(v["diagnostics"][0]["line"], 3);
+}
+
+#[test]
 fn links_have_hierarchical_unicode_collision_ids_and_direct_edges() {
     let p = project();
     p.write("src/a.rs", "a\n");

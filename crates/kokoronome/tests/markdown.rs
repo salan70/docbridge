@@ -4,8 +4,8 @@ use kokoronome::{
 };
 
 #[test]
-fn tracks_another_comment_after_a_multiline_comment_closes() {
-    let doc = parse("<!-- start\n--> <!-- next\n# Hidden\n-->\n# Visible\n");
+fn a_multiline_comment_ends_with_the_line_that_closes_it() {
+    let doc = parse("<!-- start\n# Hidden\n--> <!-- next\n# Visible\n");
     assert_eq!(doc.sections.len(), 1);
     assert_eq!(doc.sections[0].title, "Visible");
 }
@@ -27,7 +27,7 @@ fn only_matching_long_enough_fence_without_trailing_text_closes() {
 
 #[test]
 fn inline_and_multiline_comments_cannot_define_annotations() {
-    let doc = parse("text <!--\n# hidden\n<!-- @code fake -->\n<!-- ordinary --> <!-- @code fake -->\n<!--\n@code fake\n-->\n# visible\n");
+    let doc = parse("<!--\n# hidden\n<!-- @code fake -->\n<!-- ordinary --> <!-- @code fake -->\n<!--\n@code fake\n-->\n# visible\n");
     assert_eq!(doc.sections.len(), 1);
     assert!(doc.sections[0].annotations.is_empty());
     assert!(doc.diagnostics.is_empty());
@@ -214,13 +214,108 @@ fn only_three_markers_without_a_backtick_after_them_open_a_fence() {
 }
 
 #[test]
-fn a_comment_that_closes_on_its_line_hides_nothing() {
+fn a_line_that_opens_no_multiline_comment_hides_nothing() {
     for line in [
+        "    <!-- indented code",
         "text <!---->",
         "text <!-- a --> b",
         "text <!-- a --> <!-- b -->",
     ] {
         let doc = parse(&format!("{line}\n# A\n"));
         assert_eq!(doc.sections.len(), 1, "{line}");
+    }
+}
+
+/// Every document of at most five of these lines.
+const LINES: [&str; 10] = [
+    "",
+    "# A",
+    "# B <!-- c",
+    "Write `<!--` first.",
+    "<!-- @code a.rs -->",
+    "<!--",
+    "-->",
+    "```",
+    "<pre>",
+    "</pre>",
+];
+
+/// What a document should contain, by line number: each heading with its
+/// annotations, the annotations without a heading, and those in a `<pre>` block.
+type Expected = (Vec<(usize, Vec<usize>)>, Vec<usize>, Vec<(usize, bool)>);
+
+/// The rules of the Linking guide for `LINES`. A block hides its lines through
+/// the one that closes it, and only a line that starts with `<!--` opens a comment.
+fn model(lines: &[&str]) -> Expected {
+    let (mut headings, mut unattached, mut in_pre) = (vec![], vec![], vec![]);
+    let mut pending = vec![];
+    let mut open = None;
+    for (index, line) in lines.iter().enumerate() {
+        let number = index + 1;
+        if let Some((block, start)) = open {
+            let closed = match block {
+                "<!--" => line.contains("-->"),
+                "```" => *line == "```",
+                _ => *line == "</pre>",
+            };
+            if block == "<pre>" && line.contains("@code") {
+                in_pre.push((number, lines[start..].contains(&"</pre>")));
+            }
+            if closed {
+                open = None;
+            }
+        } else if line.starts_with('#') {
+            headings.push((number, std::mem::take(&mut pending)));
+        } else if line.contains("@code") {
+            pending.push(number);
+        } else if !line.is_empty() {
+            unattached.append(&mut pending);
+            open = ["<!--", "```", "<pre>"]
+                .into_iter()
+                .find(|block| line == block)
+                .map(|block| (block, number));
+        }
+    }
+    unattached.append(&mut pending);
+    (headings, unattached, in_pre)
+}
+
+#[test]
+fn every_short_document_agrees_with_the_model() {
+    let mut documents: Vec<Vec<&str>> = vec![vec![]];
+    let mut start = 0;
+    for _ in 0..5 {
+        let end = documents.len();
+        for index in start..end {
+            for line in LINES {
+                let mut document = documents[index].clone();
+                document.push(line);
+                documents.push(document);
+            }
+        }
+        start = end;
+    }
+    for lines in documents {
+        let source = lines.join("\n");
+        let document = parse(&source);
+        let headings = document
+            .sections
+            .iter()
+            .map(|s| (s.line, s.annotations.iter().map(|a| a.line).collect()))
+            .collect();
+        let unattached = document
+            .diagnostics
+            .iter()
+            .map(|d| d.annotation.line)
+            .collect();
+        let in_pre = html_block_annotations(&source)
+            .into_iter()
+            .map(|a| (a.line, a.terminated))
+            .collect();
+        assert_eq!(
+            (headings, unattached, in_pre),
+            model(&lines),
+            "document:\n{source}"
+        );
     }
 }

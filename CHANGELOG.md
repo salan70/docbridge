@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used to wait for standard input first.
 - `init` writes the configuration that you confirmed. It used to scan the project
   again after the confirmation, so files added in between changed the result.
+- An HTML comment marker after other text on its line, such as in inline code, no
+  longer hides the headings and links below it. `validate` used to pass even if a
+  hidden link was broken.
 
 ## [0.19.0] - 2026-12-27
 
