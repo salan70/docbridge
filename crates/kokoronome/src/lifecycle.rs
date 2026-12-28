@@ -199,7 +199,7 @@ fn resolve_spelled(spelled: &Path, depth: u32) -> Result<Option<PathBuf>, String
                     Err(e) => return Err(format!("{}: {e}", resolved.display())),
                 };
             }
-            missing => tail.push(missing),
+            missing @ (Component::ParentDir | Component::Normal(_)) => tail.push(missing),
         }
     }
     if tail.iter().any(|c| matches!(c, Component::ParentDir)) {
@@ -874,6 +874,10 @@ pub fn plan_deinit(root: &Path) -> Result<RemovalPlan, String> {
     Ok(plan)
 }
 /// Remove `dir` if it is still a real, empty directory, and describe the result.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "This and `replace` are the only places that change user files."
+)]
 fn remove_empty_dir(root: &Path, dir: &str) -> Result<String, String> {
     let path = paths::resolve(root, dir)?;
     let error = |e: std::io::Error| format!("{}: {e}", path.display());
@@ -955,6 +959,10 @@ fn temp_file(dir: &Path) -> PathBuf {
 /// file in the target's directory and is renamed over the target, so the
 /// target holds either its old or its new content. A rewrite keeps the
 /// target's permissions; a new file gets the platform defaults.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "This and `remove_empty_dir` are the only places that change user files."
+)]
 fn replace(root: &Path, name: &str, bytes: Option<&[u8]>) -> Result<(), String> {
     let path = paths::resolve(root, name)?;
     let error = |e: std::io::Error| format!("{}: {e}", path.display());
@@ -1040,6 +1048,7 @@ fn apply(root: &Path, steps: &[Step]) -> Result<String, String> {
 }
 
 #[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "A test prepares its files.")]
 mod tests {
     use super::*;
     #[test]

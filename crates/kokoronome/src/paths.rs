@@ -73,6 +73,10 @@ pub(crate) fn resolve(root: &Path, relative: &str) -> Result<PathBuf, String> {
 }
 
 /// Read the regular file at `relative` under `root`; see [`resolve`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "This is the one place that reads a managed file."
+)]
 pub(crate) fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
     let path = resolve(root, relative)?;
     match fs::symlink_metadata(&path) {
@@ -207,6 +211,7 @@ fn visit(
 // Callers pass a canonical root and stop at the first problem, so only direct
 // calls show that each check here holds without the others.
 #[cfg(all(test, unix))]
+#[expect(clippy::disallowed_methods, reason = "A test prepares its files.")]
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};

@@ -51,7 +51,7 @@ If you change the Skill text in `crates/kokoronome/src/lifecycle.rs`, run `cargo
 Prevent a mistake at the highest layer that can express it:
 
 1. **Names, types, and structure.** Make the wrong thing impossible to write. For example, only `paths.rs` reads managed paths, so callers need no symlink checks.
-2. **Lints and structural checks.** Reject a whole class of mistakes mechanically. For example, `lib.rs` denies `clippy::print_stdout`.
+2. **Lints and structural checks.** Reject a whole class of mistakes mechanically. For example, `crates/kokoronome/clippy.toml` lets only one module run Git.
 3. **Behavior tests.** Prove the rest through the CLI. Do not count or list call sites instead.
 
 ### Test conventions
@@ -110,7 +110,7 @@ Do not narrate the code or its history. If a comment explains a surprise in our 
 ## External resources
 
 Pull request CI runs without secrets and with a read-only token, so a fork gets the same checks.
-Keep it that way: do not use `pull_request_target`, and do not make a required check depend on a secret.
+Keep it that way: do not make a required check depend on a secret.
 
 If a change needs a cloud resource, a credential, or an external account, open an issue.
 State what you need, the permissions, the reason, and any deadline, but never a value.
