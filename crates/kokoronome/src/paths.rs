@@ -77,7 +77,10 @@ pub(crate) fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
     let path = resolve(root, relative)?;
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.is_file() => {
-            let mut buffer = Vec::new();
+            // One byte more than the file holds, so that a read finds the end
+            // without growing the buffer. The caller may keep the content.
+            let size = usize::try_from(metadata.len()).unwrap_or(0);
+            let mut buffer = vec![0; size.saturating_add(1)];
             let length = read_file(&path, &mut buffer).map_err(|e| format!("{relative}: {e}"))?;
             buffer.truncate(length);
             Ok(buffer)
