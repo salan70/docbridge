@@ -1743,7 +1743,7 @@ fn only_tool_files_that_name_the_cli_are_references() {
     let temp = initialized();
     let p = temp.path();
     fs::write(p.join("guide.md"), "Run kokoronome.\n").unwrap();
-    fs::write(p.join("justfile"), "test:\n").unwrap();
+    fs::write(p.join("justfile"), "test:\n\tcargo test --workspace\n").unwrap();
     fs::write(p.join("Makefile"), "check:\n\tkokoronome validate\n").unwrap();
     assert_eq!(plan_deinit(p).unwrap().references, ["Makefile"]);
 }
