@@ -1599,3 +1599,188 @@ fn embedded_skill_names_current_commands_only() {
         );
     }
 }
+#[test]
+fn deinit_leaves_a_document_with_a_nul_byte_unchanged() {
+    let source = "<!-- @code src/a.rs -->\n# A\n\0";
+    let (result, after, _) = deinit_guide(source);
+    assert_eq!(result.code, 1);
+    assert!(result.stderr.contains("guide.md"), "{}", result.stderr);
+    assert_eq!(after, source);
+}
+#[test]
+fn deinit_rewrites_only_markdown_that_the_configuration_includes() {
+    let temp = initialized();
+    let p = temp.path();
+    let source = "<!-- @code src/a.rs -->\n# A\n";
+    fs::create_dir(p.join("docs")).unwrap();
+    fs::write(
+        p.join("kokoronome.config.json"),
+        r#"{"include":{"code":{"paths":["src"],"extensions":[".rs"]},"docs":["docs"]}}"#,
+    )
+    .unwrap();
+    // `deinit` reads AGENTS.md too, but only to find references to the CLI.
+    let kept = ["docs/notes.txt", "AGENTS.md", "other.md"];
+    for name in kept.into_iter().chain(["docs/a.md"]) {
+        fs::write(p.join(name), source).unwrap();
+    }
+    assert_eq!(deinit(p).code, 0);
+    for name in kept {
+        assert_eq!(fs::read_to_string(p.join(name)).unwrap(), source, "{name}");
+    }
+    assert_eq!(fs::read_to_string(p.join("docs/a.md")).unwrap(), "# A\n");
+}
+#[cfg(unix)]
+#[test]
+fn an_unreadable_document_makes_removal_incomplete_but_an_unreadable_script_does_not() {
+    use std::os::unix::fs::PermissionsExt;
+    for (name, code) in [("guide.md", 1), ("scripts/check.sh", 0)] {
+        let temp = initialized();
+        let p = temp.path();
+        fs::create_dir(p.join("scripts")).unwrap();
+        fs::write(p.join(name), "text\n").unwrap();
+        fs::set_permissions(p.join(name), fs::Permissions::from_mode(0o000)).unwrap();
+        let plan = plan_deinit(p).unwrap().to_string();
+        assert!(plan.contains(name), "{plan}");
+        let result = deinit(p);
+        assert_eq!(result.code, code, "{name}: {}", result.stderr);
+        assert_eq!(result.stderr.contains(name), code == 1, "{name}");
+    }
+}
+#[test]
+fn an_invalid_ownership_record_authorizes_nothing() {
+    let digest = "a".repeat(64);
+    for (name, digest) in [
+        ("SKILL.md", "a".repeat(63)),
+        ("SKILL.md", "g".repeat(64)),
+        (".kokoronome-owned.json", digest),
+    ] {
+        let temp = initialized();
+        let p = temp.path();
+        let marker = p.join(".agents/skills/kokoronome/.kokoronome-owned.json");
+        fs::write(marker, json!({ name: digest }).to_string()).unwrap();
+        let before = snapshot(p);
+        let error = plan_deinit(p).unwrap_err();
+        assert!(error.contains(name), "{error}");
+        let forced = init(
+            p,
+            &InitOptions {
+                yes: true,
+                force: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(forced.code, 1, "{}", forced.stdout);
+        assert_eq!(snapshot(p), before, "{name}: {digest}");
+    }
+}
+#[cfg(unix)]
+#[test]
+fn deinit_refuses_a_skill_directory_that_it_cannot_inspect() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = initialized();
+    let p = temp.path();
+    for dir in [
+        ".agents/skills/kokoronome",
+        ".agents/skills",
+        ".agents",
+        ".claude/skills/kokoronome",
+    ] {
+        fs::set_permissions(p.join(dir), fs::Permissions::from_mode(0o000)).unwrap();
+        let plan = plan_deinit(p);
+        fs::set_permissions(p.join(dir), fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(plan.unwrap_err().contains(dir), "{dir}");
+    }
+}
+#[cfg(unix)]
+#[test]
+fn deinit_keeps_what_it_cannot_inspect_inside_a_skill_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = initialized();
+    let p = temp.path();
+    let private = p.join(".agents/skills/kokoronome/private");
+    fs::create_dir(&private).unwrap();
+    fs::write(private.join("notes.md"), "mine").unwrap();
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o000)).unwrap();
+    let plan = plan_deinit(p).unwrap();
+    let result = apply_deinit(&plan);
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o700)).unwrap();
+    let kept = "Preserve/manual review: .agents/skills/kokoronome/private (";
+    assert!(plan.to_string().contains(kept), "{plan}");
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    assert_eq!(
+        fs::read_to_string(private.join("notes.md")).unwrap(),
+        "mine"
+    );
+}
+#[test]
+fn the_removal_plan_lists_each_user_file_in_a_skill_directory() {
+    let temp = initialized();
+    let p = temp.path();
+    let dir = ".agents/skills/kokoronome";
+    fs::write(p.join(dir).join("notes.txt"), "mine").unwrap();
+    let plan = plan_deinit(p).unwrap();
+    assert_eq!(plan.preserved, [format!("{dir}/notes.txt")]);
+    let removal = format!("Remove directory if empty: {dir}\n");
+    assert!(!plan.to_string().contains(&removal), "{plan}");
+}
+#[test]
+fn an_edited_skill_file_is_not_rewritten_as_documentation() {
+    let temp = initialized();
+    let p = temp.path();
+    fs::write(
+        p.join("kokoronome.config.json"),
+        r#"{"include":{"code":{"paths":["src"],"extensions":[".rs"]},"docs":["**/*.md"]}}"#,
+    )
+    .unwrap();
+    let skill = p.join(".agents/skills/kokoronome/SKILL.md");
+    let source = "<!-- @code src/a.rs -->\n# Mine\n";
+    fs::write(&skill, source).unwrap();
+    assert_eq!(deinit(p).code, 0);
+    assert_eq!(fs::read_to_string(&skill).unwrap(), source);
+}
+#[test]
+fn only_tool_files_that_name_the_cli_are_references() {
+    let temp = initialized();
+    let p = temp.path();
+    fs::write(p.join("guide.md"), "Run kokoronome.\n").unwrap();
+    fs::write(p.join("justfile"), "test:\n\tcargo test --workspace\n").unwrap();
+    fs::write(p.join("Makefile"), "check:\n\tkokoronome validate\n").unwrap();
+    assert_eq!(plan_deinit(p).unwrap().references, ["Makefile"]);
+}
+#[test]
+fn init_lists_five_skipped_extensions_without_a_remainder() {
+    let temp = root();
+    let p = temp.path();
+    for ext in ["x1", "x2", "x3", "x4", "x5"] {
+        fs::write(p.join(format!("f.{ext}")), "x\n").unwrap();
+    }
+    let options = InitOptions {
+        dry_run: true,
+        ..Default::default()
+    };
+    let shown = init(p, &options).stdout;
+    assert!(shown.contains(".x5 (1 file). Add"), "{shown}");
+}
+#[test]
+fn deinit_accepts_an_empty_skill_directory_that_is_already_gone() {
+    let temp = root();
+    let p = temp.path();
+    let dir = p.join(".agents/skills/kokoronome");
+    fs::create_dir_all(&dir).unwrap();
+    let plan = plan_deinit(p).unwrap();
+    assert!(plan.to_string().contains("Remove directory if empty"));
+    fs::remove_dir(&dir).unwrap();
+    let result = apply_deinit(&plan);
+    assert_eq!(result.code, 0, "{}", result.stderr);
+}
+#[test]
+fn init_never_proposes_hidden_files_or_its_own_skill() {
+    let temp = initialized();
+    let p = temp.path();
+    fs::write(p.join(".hidden.rs"), "fn a() {}\n").unwrap();
+    fs::remove_file(p.join("kokoronome.config.json")).unwrap();
+    assert_eq!(
+        proposal(p),
+        json!({"include":{"code":{"paths":[],"extensions":[]},"docs":["guide.md"]}})
+    );
+}
