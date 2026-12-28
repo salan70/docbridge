@@ -196,6 +196,51 @@ fn sibling_insertions_can_renumber_an_unchanged_section() {
 }
 
 #[test]
+fn sections_with_equal_titles_and_text_are_matched_by_id() {
+    let p = repo();
+    let pair = format!("{LINKS}# Limit\nTen.\n{LINKS}# Limit\nTen.\n");
+    p.write(DOC, &format!("# Top\nintro\n{pair}"));
+    git(&p, &["add", "."]);
+    git(&p, &["commit", "-qm", "equal sections"]);
+    p.write(DOC, &format!("# Top\nedited\n{pair}"));
+    p.write("src/upload.rs", "changed");
+    git(&p, &["add", "."]);
+    let (_, v) = p.json(&["review", "--staged", "--json"]);
+    let candidates = v["candidates"].as_array().unwrap();
+    let ids: Vec<_> = candidates.iter().map(|c| &c["id"]).collect();
+    assert_eq!(ids, ["docs/limits.md#limit", "docs/limits.md#limit-2"]);
+}
+
+#[test]
+fn text_output_ends_each_content_with_one_newline() {
+    let p = repo();
+    p.write(DOC, &format!("{LINKS}# Quotas\nTen.\n{LINKS}# End\nOne."));
+    git(&p, &["add", "."]);
+    git(&p, &["commit", "-qm", "no final newline"]);
+    p.write("src/upload.rs", "changed");
+    git(&p, &["add", "."]);
+    let out = p.run(&["review", "--staged", "--include-content"]);
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "docs/limits.md#end (lines 7-8)\n  -> src/upload.rs\n# End\nOne.\n\
+         docs/limits.md#quotas (lines 3-4)\n  -> src/upload.rs\n# Quotas\nTen.\n"
+    );
+}
+
+#[test]
+fn the_old_content_of_code_is_not_read() {
+    let p = repo();
+    p.write("src/upload.rs", "binary\0");
+    git(&p, &["add", "."]);
+    git(&p, &["commit", "-qm", "unreadable code"]);
+    p.write("src/upload.rs", "text");
+    git(&p, &["add", "."]);
+    let (out, v) = p.json(&["review", "--staged", "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{v}");
+    assert_eq!(v["candidates"][0]["changed_code"], json!(["src/upload.rs"]));
+}
+
+#[test]
 fn editing_the_next_sections_annotations_keeps_the_previous_section() {
     let p = repo();
     p.write("src/upload.rs", "changed");
