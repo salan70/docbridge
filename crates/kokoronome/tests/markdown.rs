@@ -214,8 +214,9 @@ fn only_three_markers_without_a_backtick_after_them_open_a_fence() {
 }
 
 #[test]
-fn a_comment_that_closes_on_its_line_hides_nothing() {
+fn a_line_that_opens_no_multiline_comment_hides_nothing() {
     for line in [
+        "    <!-- indented code",
         "text <!---->",
         "text <!-- a --> b",
         "text <!-- a --> <!-- b -->",
