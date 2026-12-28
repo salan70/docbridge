@@ -1,6 +1,6 @@
 {
   "endOfLine": "lf",
-  "ignorePatterns": [".claude/settings.local.json", "crates/kokoronome/tests/fixtures/**"],
+  "ignorePatterns": [".claude/settings.local.json", "crates/docbridge/tests/fixtures/**"],
   "insertFinalNewline": true,
   "printWidth": 100,
   "proseWrap": "preserve",
