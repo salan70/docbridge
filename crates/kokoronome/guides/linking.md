@@ -15,7 +15,7 @@ Describe the behavior here.
 - A section can link to several files, and several sections can link to one file.
 - A link names a whole file, not a symbol in it. The file must be in the [configured code](configuration.md).
 - Repeating a link on one heading is an error.
-- Comments and headings inside fenced code, HTML comments, `<pre>`, `<script>`, `<style>`, and `<textarea>` are ignored.
+- Comments and headings inside fenced code, HTML comments, `<pre>`, `<script>`, `<style>`, and `<textarea>` are ignored. An HTML comment hides later lines only if `<!--` starts its line.
 
 A section runs to the next heading of the same or a higher level, so it includes its child sections.
 
