@@ -57,10 +57,7 @@ fn scan(source: &str) -> (Document, Vec<HtmlBlockAnnotation>) {
                 html_block = None;
             }
         } else if comment {
-            if let Some(end) = line.find("-->") {
-                comment = false;
-                update_comment_state(&line[end + 3..], &mut comment);
-            }
+            comment = !line.contains("-->");
         } else if let Some(opening) = (indentation <= 3).then(|| opening_fence(trimmed)).flatten() {
             interrupt(
                 &mut document,
@@ -101,14 +98,13 @@ fn scan(source: &str) -> (Document, Vec<HtmlBlockAnnotation>) {
             };
             ancestors.push(document.sections.len());
             document.sections.push(section);
-            update_comment_state(line, &mut comment);
         } else if !line.trim().is_empty() {
             interrupt(
                 &mut document,
                 &mut pending,
                 DiagnosticKind::InterruptedAnnotation,
             );
-            update_comment_state(line, &mut comment);
+            comment = indentation <= 3 && opens_comment(trimmed);
         }
         offset += raw.len();
     }
@@ -203,14 +199,9 @@ fn closes_fence(line: &str, marker: u8, length: usize) -> bool {
     count >= length && line[count..].trim_matches([' ', '\t']).is_empty()
 }
 
-fn update_comment_state(mut line: &str, comment: &mut bool) {
-    while let Some(start) = line.find("<!--") {
-        line = &line[start + 4..];
-        if let Some(end) = line.find("-->") {
-            line = &line[end + 3..];
-        } else {
-            *comment = true;
-            break;
-        }
-    }
+/// CommonMark type-2 start whose end is not on the same line. A `<!--` after
+/// other text, such as in inline code, hides no later line.
+fn opens_comment(line: &str) -> bool {
+    line.strip_prefix("<!--")
+        .is_some_and(|rest| !rest.contains("-->"))
 }
