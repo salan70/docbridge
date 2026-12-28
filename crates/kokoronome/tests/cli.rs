@@ -1747,6 +1747,15 @@ fn unlinked_scopes_results_to_directory_file_and_glob_selectors() {
 }
 
 #[test]
+fn links_shows_a_selected_section_without_links() {
+    let p = project();
+    p.write("docs/a.md", "# A\n\n## B\n\n# C\n");
+    let output = p.run(&["links", "docs/a.md#a/b"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"  docs/a.md#a/b ## B\n");
+}
+
+#[test]
 fn unlinked_section_selector_prints_only_that_subtree() {
     let p = project();
     p.write("docs/a.md", "# A\n## B\nb body\n## C\nc body\n# D\nd\n");

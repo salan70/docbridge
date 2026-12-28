@@ -4,7 +4,7 @@
 use crate::output::DiagnosticCode;
 use std::{
     fs,
-    io::ErrorKind,
+    io::{ErrorKind, Read},
     path::{Path, PathBuf},
 };
 
@@ -73,18 +73,42 @@ pub(crate) fn resolve(root: &Path, relative: &str) -> Result<PathBuf, String> {
 }
 
 /// Read the regular file at `relative` under `root`; see [`resolve`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "This is the one place that reads a managed file."
-)]
 pub(crate) fn read(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
     let path = resolve(root, relative)?;
     match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.is_file() => {
-            fs::read(&path).map_err(|e| format!("{relative}: {e}"))
+            // One byte more than the file holds, so that a read finds the end
+            // without growing the buffer. The caller may keep the content.
+            let size = usize::try_from(metadata.len()).unwrap_or(0);
+            let mut buffer = vec![0; size.saturating_add(1)];
+            let length = read_file(&path, &mut buffer).map_err(|e| format!("{relative}: {e}"))?;
+            buffer.truncate(length);
+            Ok(buffer)
         }
         Ok(_) => Err(format!("not a regular file: {relative}")),
         Err(e) => Err(format!("{relative}: {e}")),
+    }
+}
+
+/// Fill `buffer` from its start with the file at `path`, and return the length
+/// of the content. The buffer only grows, so that a scan can reuse it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "This is the one place that reads a managed file."
+)]
+fn read_file(path: &Path, buffer: &mut Vec<u8>) -> std::io::Result<usize> {
+    let mut file = fs::File::open(path)?;
+    let mut length = 0;
+    loop {
+        if length == buffer.len() {
+            buffer.resize((length * 2).max(32 * 1024), 0);
+        }
+        match file.read(&mut buffer[length..]) {
+            Ok(0) => return Ok(length),
+            Ok(count) => length += count,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
     }
 }
 
@@ -117,26 +141,61 @@ pub(crate) struct Skipped {
 
 /// Non-directory entries found by a walk, plus entries that were not
 /// inspected. [`read`] rejects entries that are not regular files.
-#[derive(Default)]
 pub(crate) struct Walk {
     pub files: Vec<String>,
     pub skipped: Vec<Skipped>,
+}
+
+/// A non-directory entry that a scan just checked: no link leads to it, and its
+/// path is spelled as on disk.
+pub(crate) struct Found<'a> {
+    pub relative: &'a str,
+    path: &'a Path,
+    is_file: bool,
+}
+
+impl Found<'_> {
+    /// Read the entry through `buffer`, with the same result as [`read`].
+    pub(crate) fn read<'b>(&self, buffer: &'b mut Vec<u8>) -> Result<&'b [u8], String> {
+        let relative = self.relative;
+        crate::config::validate_path(relative)?;
+        if !self.is_file {
+            return Err(format!("not a regular file: {relative}"));
+        }
+        let length = read_file(self.path, buffer).map_err(|e| format!("{relative}: {e}"))?;
+        Ok(&buffer[..length])
+    }
 }
 
 /// Walk `root` in name order without following links, skipping Git metadata
 /// and entries for which `relevant` is false. Only an unreadable root is an
 /// error; other problems are recorded in `skipped`.
 pub(crate) fn walk(root: &Path, relevant: &dyn Fn(&str) -> bool) -> Result<Walk, String> {
-    let mut out = Walk::default();
-    visit(root, "", &mut out, relevant)?;
-    Ok(out)
+    let mut files = Vec::new();
+    let skipped = scan(root, relevant, &mut |found| {
+        files.push(found.relative.to_owned());
+    })?;
+    Ok(Walk { files, skipped })
+}
+
+/// [`walk`], but pass each file to `on_file` as soon as it is found. Reading it
+/// there needs no second check of the path.
+pub(crate) fn scan(
+    root: &Path,
+    relevant: &dyn Fn(&str) -> bool,
+    on_file: &mut dyn FnMut(Found),
+) -> Result<Vec<Skipped>, String> {
+    let mut skipped = Vec::new();
+    visit(root, "", &mut skipped, relevant, on_file)?;
+    Ok(skipped)
 }
 
 fn visit(
     root: &Path,
     directory: &str,
-    out: &mut Walk,
+    skipped: &mut Vec<Skipped>,
     relevant: &dyn Fn(&str) -> bool,
+    on_file: &mut dyn FnMut(Found),
 ) -> Result<(), String> {
     let path = if directory.is_empty() {
         root.to_path_buf()
@@ -154,7 +213,7 @@ fn visit(
         Ok(entries) => entries,
         Err(e) if directory.is_empty() => return Err(format!("{}: {e}", path.display())),
         Err(reason) => {
-            out.skipped.push(Skipped {
+            skipped.push(Skipped {
                 path: directory.into(),
                 code: DiagnosticCode::ReadDirectory,
                 reason,
@@ -162,7 +221,7 @@ fn visit(
             return Ok(());
         }
     };
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_cached_key(|e| e.file_name());
     for entry in entries {
         let raw = entry.file_name();
         if raw == ".git" {
@@ -183,23 +242,28 @@ fn visit(
                 "non-UTF-8 name; not inspected".into(),
             )
         } else {
-            match fs::symlink_metadata(entry.path()) {
+            let path = entry.path();
+            match fs::symlink_metadata(&path) {
                 Err(e) => (DiagnosticCode::ReadMetadata, format!("unreadable: {e}")),
                 Ok(m) if is_link(&m) => (
                     DiagnosticCode::UnsafePath,
                     "symlink/reparse point; not followed".into(),
                 ),
                 Ok(m) if m.is_dir() => {
-                    visit(root, &rel, out, relevant)?;
+                    visit(root, &rel, skipped, relevant, on_file)?;
                     continue;
                 }
-                Ok(_) => {
-                    out.files.push(rel);
+                Ok(m) => {
+                    on_file(Found {
+                        relative: &rel,
+                        path: &path,
+                        is_file: m.is_file(),
+                    });
                     continue;
                 }
             }
         };
-        out.skipped.push(Skipped {
+        skipped.push(Skipped {
             path: rel,
             code,
             reason,

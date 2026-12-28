@@ -13,6 +13,8 @@ pub struct Section {
     /// Indices into `Document.sections`, ordered from root to immediate parent.
     pub ancestors: Vec<usize>,
     pub line: usize,
+    /// Last line of `source`.
+    pub end_line: usize,
     /// Byte range including the heading and all descendant content.
     pub source: Range<usize>,
     pub annotations: Vec<Annotation>,

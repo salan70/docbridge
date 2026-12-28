@@ -32,12 +32,14 @@ fn scan(source: &str) -> (Document, Vec<HtmlBlockAnnotation>) {
     let mut fence: Option<(u8, usize)> = None;
     let mut comment = false;
     let mut offset = 0;
+    let mut last_line = 1;
 
     for (index, raw) in source.split_inclusive('\n').enumerate() {
         let line = raw.trim_end_matches(['\n', '\r']);
         let trimmed = line.trim_start_matches(' ');
         let indentation = line.len() - trimmed.len();
         let line_number = index + 1;
+        last_line = line_number;
 
         if let Some((marker, length)) = fence {
             if indentation <= 3 && closes_fence(trimmed, marker, length) {
@@ -86,6 +88,7 @@ fn scan(source: &str) -> (Document, Vec<HtmlBlockAnnotation>) {
                     break;
                 }
                 document.sections[parent].source.end = offset;
+                document.sections[parent].end_line = line_number - 1;
                 ancestors.pop();
             }
             let section = Section {
@@ -93,6 +96,7 @@ fn scan(source: &str) -> (Document, Vec<HtmlBlockAnnotation>) {
                 level,
                 ancestors: ancestors.clone(),
                 line: line_number,
+                end_line: line_number,
                 source: offset..source.len(),
                 annotations: std::mem::take(&mut pending),
             };
@@ -107,6 +111,9 @@ fn scan(source: &str) -> (Document, Vec<HtmlBlockAnnotation>) {
             comment = indentation <= 3 && opens_comment(trimmed);
         }
         offset += raw.len();
+    }
+    for section in ancestors {
+        document.sections[section].end_line = last_line;
     }
     interrupt(
         &mut document,
@@ -204,4 +211,40 @@ fn closes_fence(line: &str, marker: u8, length: usize) -> bool {
 fn opens_comment(line: &str) -> bool {
     line.strip_prefix("<!--")
         .is_some_and(|rest| !rest.contains("-->"))
+}
+
+/// Whether `text` has content besides blank lines and comments.
+pub(crate) fn meaningful(text: &str) -> bool {
+    let mut comment = false;
+    for line in text.lines() {
+        if !comment
+            && (line.starts_with("    ") || line.starts_with('\t'))
+            && !line.trim().is_empty()
+        {
+            return true;
+        }
+        let mut rest = line;
+        loop {
+            if comment {
+                if let Some(end) = rest.find("-->") {
+                    rest = &rest[end + 3..];
+                    comment = false;
+                } else {
+                    break;
+                }
+            } else if let Some(start) = rest.find("<!--") {
+                if !rest[..start].trim().is_empty() {
+                    return true;
+                }
+                rest = &rest[start + 4..];
+                comment = true;
+            } else {
+                if !rest.trim().is_empty() {
+                    return true;
+                }
+                break;
+            }
+        }
+    }
+    false
 }

@@ -64,7 +64,7 @@ type Diagnostic = {
 | `invalid-path`   | A managed path is not valid UTF-8 or violates the managed-path rules                  |
 | `unsafe-path`    | A symlink or reparse point lies inside a managed path; it is reported, never followed |
 | `read-directory` | A managed directory could not be read                                                 |
-| `read-file`      | A managed file is unreadable, not UTF-8, or binary                                    |
+| `read-file`      | A managed file is unreadable, not UTF-8, binary, or changed during the scan           |
 | `read-metadata`  | File metadata could not be read                                                       |
 | `usage`          | Invalid CLI arguments                                                                 |
 | `review`         | Git could not resolve a comparison or supply the requested snapshots                  |

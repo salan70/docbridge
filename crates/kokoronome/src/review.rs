@@ -1,8 +1,9 @@
 use crate::{
     config::{self, Config},
-    output::{DiagnosticCode, Diagnostics, Node, QueryDiagnostic},
+    model::Section,
+    output::{DiagnosticCode, Diagnostics, QueryDiagnostic},
     project::{classify, decode_text, Managed, Project},
-    snapshot::{blobs, snapshots, ReviewSource, Snapshot},
+    snapshot::{snapshots, Blobs, ReviewSource, Snapshot},
 };
 use serde::Serialize;
 use std::{
@@ -59,22 +60,24 @@ pub(crate) fn run(root: &Path, source: &ReviewSource, content: bool) -> Report {
     compare(root, source, content).unwrap_or_else(Report::failed)
 }
 
-fn configuration(root: &Path, snapshot: &Snapshot) -> Result<Config, String> {
+fn configuration(blobs: &mut Blobs, snapshot: &Snapshot) -> Result<Config, String> {
     let path = "kokoronome.config.json";
     let id = snapshot
         .files
         .get(path)
         .ok_or("snapshot requires a regular kokoronome.config.json")?;
-    let mut data = blobs(root, &BTreeSet::from([id.clone()]))?;
-    let bytes = data.remove(id).ok_or("missing configuration blob")?;
-    Config::parse(&decode_text(path, bytes)?)
+    let mut buffer = Vec::new();
+    blobs.request(&[id])?;
+    blobs.read(id, &mut buffer)?;
+    Config::parse(decode_text(path, &buffer)?)
 }
 
 fn compare(root: &Path, source: &ReviewSource, content: bool) -> Result<Report, QueryDiagnostic> {
     let review_error =
         |message: String| QueryDiagnostic::new(DiagnosticCode::Review, "", None, message);
     let (before, after) = snapshots(root, source).map_err(review_error)?;
-    let config = configuration(root, &after).map_err(|message| {
+    let mut blobs = Blobs::open(root).map_err(review_error)?;
+    let config = configuration(&mut blobs, &after).map_err(|message| {
         QueryDiagnostic::new(
             DiagnosticCode::Configuration,
             "kokoronome.config.json",
@@ -82,62 +85,68 @@ fn compare(root: &Path, source: &ReviewSource, content: bool) -> Result<Report, 
             message,
         )
     })?;
-    let (project, previous) = load_projects(root, config, &before, &after).map_err(review_error)?;
-    let mut groups = BTreeMap::<&str, BTreeSet<String>>::new();
-    for edge in &project.edges {
-        if before.files.get(&edge.target) != after.files.get(&edge.target) {
-            groups
-                .entry(&edge.source)
-                .or_default()
-                .insert(edge.target.clone());
-        }
-    }
+    let (current, previous) =
+        load_projects(root, config, blobs, &before, &after).map_err(review_error)?;
+    let project = &current.project;
     let mut candidates = Vec::new();
-    for (id, changed_code) in groups {
-        let node = &project.nodes[id];
-        let text = section_text(&project, node);
-        if before.files.get(&node.path) != after.files.get(&node.path)
-            && !unchanged(&previous, &project, node, text)
-        {
+    for (path, links) in &project.links {
+        let mut groups = BTreeMap::<usize, BTreeSet<String>>::new();
+        for link in links {
+            if before.files.get(&link.target) != after.files.get(&link.target) {
+                let changed = groups.entry(link.section).or_default();
+                changed.insert(link.target.clone());
+            }
+        }
+        if groups.is_empty() {
             continue;
         }
-        candidates.push(Candidate {
-            id: id.to_owned(),
-            path: node.path.clone(),
-            line: node.line,
-            end_line: node.line + text.lines().count() - 1,
-            changed_code,
-            content: content.then(|| text.to_owned()),
-        });
+        let nodes = project.nodes_in(path);
+        let old_nodes = previous.project.nodes_in(path);
+        let edited = before.files.get(path) != after.files.get(path);
+        for (section, changed_code) in groups {
+            let node = &nodes[section];
+            let text = section_text(&current, path, section);
+            if edited {
+                let old = old_nodes.iter().position(|old| old.id == node.id);
+                let same = old.is_some_and(|old| section_text(&previous, path, old) == text);
+                if !same && !moved(&previous, &current, path, section) {
+                    continue;
+                }
+            }
+            candidates.push(Candidate {
+                id: node.id.clone(),
+                path: path.clone(),
+                line: node.line,
+                end_line: node.line + text.lines().count() - 1,
+                changed_code,
+                content: content.then(|| text.to_owned()),
+            });
+        }
     }
+    candidates.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     Ok(Report {
         candidates,
-        diagnostics: project.diagnostics,
+        diagnostics: current.project.diagnostics,
     })
 }
 
-fn unchanged(previous: &Project, current: &Project, node: &Node, text: &str) -> bool {
-    if previous
-        .nodes
-        .get(&node.id)
-        .is_some_and(|old| section_text(previous, old) == text)
-    {
-        return true;
-    }
-    let parent_titles = node.parents.iter().map(|id| &current.nodes[id].title);
-    let unique_match = |project: &Project| {
-        project
-            .nodes
-            .values()
-            .filter(|other| {
-                other.path == node.path
-                    && other.title == node.title
-                    && other
-                        .parents
-                        .iter()
-                        .map(|id| &project.nodes[id].title)
-                        .eq(parent_titles.clone())
-                    && section_text(project, other) == text
+/// Whether exactly one section on each side has the titles and the text of
+/// `section`, which then only got another ID.
+fn moved(previous: &Side, current: &Side, path: &str, section: usize) -> bool {
+    let titles = |side: &Side, section: usize| -> Vec<String> {
+        let sections = side.sections(path);
+        let Section {
+            ancestors, title, ..
+        } = &sections[section];
+        let ancestors = ancestors.iter().map(|&i| &sections[i].title);
+        ancestors.chain([title]).cloned().collect()
+    };
+    let wanted = titles(current, section);
+    let text = section_text(current, path, section);
+    let unique_match = |side: &Side| {
+        (0..side.sections(path).len())
+            .filter(|&other| {
+                section_text(side, path, other) == text && titles(side, other) == wanted
             })
             .take(2)
             .count()
@@ -146,31 +155,66 @@ fn unchanged(previous: &Project, current: &Project, node: &Node, text: &str) -> 
     unique_match(previous) && unique_match(current)
 }
 
-fn section_text<'a>(project: &'a Project, node: &Node) -> &'a str {
-    let file = &project.files[&node.path];
-    let boundary = file
-        .document
-        .as_ref()
-        .and_then(|doc| doc.sections.iter().find(|s| s.source.start == node.end))
+/// One snapshot, with the text of its documents.
+struct Side {
+    project: Project,
+    documents: BTreeMap<String, String>,
+}
+
+impl Side {
+    fn add(&mut self, path: &str, kind: Managed, text: Result<&str, String>) {
+        if let (Managed::Docs, Ok(text)) = (kind, &text) {
+            self.documents.insert(path.to_owned(), (*text).to_owned());
+        }
+        self.project.add_file(path, kind, text);
+    }
+
+    fn sections(&self, path: &str) -> &[Section] {
+        let file = self.project.files.get(path);
+        file.and_then(|f| f.document.as_ref())
+            .map_or(&[], |d| &d.sections)
+    }
+}
+
+fn line_start(text: &str, line: usize) -> usize {
+    if line <= 1 {
+        return 0;
+    }
+    text.match_indices('\n')
+        .nth(line - 2)
+        .map_or(text.len(), |(i, _)| i + 1)
+}
+
+fn section_text<'a>(side: &'a Side, path: &str, section: usize) -> &'a str {
+    let text = &side.documents[path];
+    let sections = side.sections(path);
+    let source = &sections[section].source;
+    let boundary = sections[section..]
+        .iter()
+        .find(|s| s.source.start == source.end)
         .and_then(|next| next.annotations.first())
-        .map_or(node.end, |a| crate::query::line_start(&file.text, a.line));
-    &file.text[node.start..boundary]
+        .map_or(source.end, |a| line_start(text, a.line));
+    &text[source.start..boundary]
 }
 
 fn load_projects(
     root: &Path,
     config: Config,
+    mut blobs: Blobs,
     before: &Snapshot,
     after: &Snapshot,
-) -> Result<(Project, Project), String> {
-    let mut current = Project::new(root.to_owned(), config.clone());
-    let mut previous = Project::new(root.to_owned(), config);
+) -> Result<(Side, Side), String> {
+    let side = |config| Side {
+        project: Project::new(root.to_owned(), config),
+        documents: BTreeMap::new(),
+    };
+    let mut current = side(config.clone());
+    let mut previous = side(config);
     let mut managed = Vec::new();
-    let mut ids = BTreeSet::new();
     for raw in &after.invalid {
         let path = String::from_utf8_lossy(raw);
-        if current.relevant(&path) {
-            current.diagnostics.push(QueryDiagnostic::new(
+        if current.project.relevant(&path) {
+            current.project.diagnostics.push(QueryDiagnostic::new(
                 DiagnosticCode::InvalidPath,
                 &path,
                 None,
@@ -179,8 +223,8 @@ fn load_projects(
         }
     }
     for path in &after.symlinks {
-        if current.relevant(path) {
-            current.diagnostics.push(QueryDiagnostic::new(
+        if current.project.relevant(path) {
+            current.project.diagnostics.push(QueryDiagnostic::new(
                 DiagnosticCode::UnsafePath,
                 path,
                 None,
@@ -189,37 +233,40 @@ fn load_projects(
         }
     }
     for (path, id) in &after.files {
-        if let Ok(kind) = classify(&current.config, path) {
+        if let Ok(kind) = classify(&current.project.config, path) {
             let old = before
                 .files
                 .get(path)
                 .filter(|old| kind == Managed::Docs && *old != id);
             managed.push((path, id, kind, old));
-            ids.insert(id.clone());
-            ids.extend(old.cloned());
         }
     }
-    let data = blobs(root, &ids)?;
-    for (path, id, kind, old) in managed {
-        let read = |id: &str| {
-            config::validate_path(path)?;
-            let bytes = data
-                .get(id)
-                .ok_or_else(|| format!("missing or unsafe Git blob: {path}"))?;
-            decode_text(path, bytes.clone())
-        };
-        current.add_file(path.clone(), kind, read(id));
-        if let Some(old) = old {
-            previous.add_file(
-                path.clone(),
-                kind,
-                read(old).map_err(|e| format!("baseline: {e}")),
-            );
+    let mut buffer = Vec::new();
+    // Each file asks for at most two blobs.
+    for managed in managed.chunks(Blobs::BATCH / 2) {
+        let ids = managed.iter().flat_map(|(_, id, _, old)| {
+            let old = old.map(String::as_str);
+            [Some(id.as_str()), old].into_iter().flatten()
+        });
+        blobs.request(&ids.collect::<Vec<_>>())?;
+        for &(path, id, kind, old) in managed {
+            let mut add = |side: &mut Side, id: &str, prefix: &str| -> Result<(), String> {
+                blobs.read(id, &mut buffer)?;
+                let text = config::validate_path(path).and_then(|()| decode_text(path, &buffer));
+                side.add(path, kind, text.map_err(|e| format!("{prefix}{e}")));
+                Ok(())
+            };
+            add(&mut current, id, "")?;
+            if let Some(old) = old {
+                add(&mut previous, old, "baseline: ")?;
+            }
         }
     }
-    previous.build_nodes();
+    blobs.close()?;
     current
+        .project
         .diagnostics
-        .extend(std::mem::take(&mut previous.diagnostics));
-    Ok((current.finish(), previous))
+        .extend(std::mem::take(&mut previous.project.diagnostics));
+    current.project.resolve();
+    Ok((current, previous))
 }
