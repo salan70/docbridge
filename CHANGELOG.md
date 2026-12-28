@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `validate`, `links`, `unlinked`, and `review` take less time and memory. The gain
   grows with the project, because the work no longer grows with the square of the
   number of files and sections.
+- `links --include-content` reports `read-file` for a file that changes while the
+  command runs.
 
 ### Fixed
 

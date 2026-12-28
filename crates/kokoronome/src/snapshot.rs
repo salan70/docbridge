@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
+use std::thread::JoinHandle;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReviewSource {
@@ -243,8 +244,10 @@ pub(crate) fn snapshots(
 /// One `git cat-file` process that serves every blob of a review.
 pub(crate) struct Blobs {
     child: Child,
-    requests: ChildStdin,
-    responses: BufReader<ChildStdout>,
+    /// Both ends are gone once Git has stopped.
+    pipes: Option<(ChildStdin, BufReader<ChildStdout>)>,
+    /// Drains stderr all along, so that Git never blocks on a full pipe.
+    stderr: Option<JoinHandle<Vec<u8>>>,
 }
 
 impl Blobs {
@@ -261,10 +264,17 @@ impl Blobs {
             .map_err(|error| format!("cannot run git: {error}"))?;
         let requests = child.stdin.take().ok_or("cannot open git stdin")?;
         let responses = child.stdout.take().ok_or("cannot open git stdout")?;
+        let mut stderr = child.stderr.take().ok_or("cannot open git stderr")?;
+        let stderr = std::thread::spawn(move || {
+            let mut printed = Vec::new();
+            // What arrived before an error is still worth showing.
+            let _ = stderr.read_to_end(&mut printed);
+            printed
+        });
         Ok(Self {
             child,
-            requests,
-            responses: BufReader::new(responses),
+            pipes: Some((requests, BufReader::new(responses))),
+            stderr: Some(stderr),
         })
     }
 
@@ -273,39 +283,52 @@ impl Blobs {
     pub(crate) fn request(&mut self, ids: &[&str]) -> Result<(), String> {
         let mut lines = ids.join("\n");
         lines.push('\n');
-        self.requests
-            .write_all(lines.as_bytes())
-            .map_err(|error| self.stopped(&format!("cannot write Git input: {error}")))
+        let (requests, _) = self.pipes.as_mut().ok_or(STOPPED)?;
+        let written = requests.write_all(lines.as_bytes());
+        written.map_err(|error| self.explain(format!("cannot write Git input: {error}")))
     }
 
     /// Replace the content of `buffer` with the next requested blob, `id`.
     pub(crate) fn read(&mut self, id: &str, buffer: &mut Vec<u8>) -> Result<(), String> {
-        read_blob(&mut self.responses, id, buffer).map_err(|error| self.stopped(&error))
+        let (_, responses) = self.pipes.as_mut().ok_or(STOPPED)?;
+        let read = read_blob(responses, id, buffer);
+        read.map_err(|error| self.explain(error))
     }
 
     /// Wait for Git to exit, and report a failure that no blob showed.
-    pub(crate) fn close(self) -> Result<(), String> {
-        drop(self.requests);
-        drop(self.responses);
-        let name = "cat-file".to_owned();
-        let child = self.child;
-        Running { name, child }.checked().map(|_| ())
-    }
-
-    /// What Git printed if it failed, or else `error`.
-    fn stopped(&mut self, error: &str) -> String {
-        let mut stderr = Vec::new();
-        match (self.child.try_wait(), self.child.stderr.take()) {
-            (Ok(Some(status)), Some(mut pipe)) if !status.success() => {
-                match pipe.read_to_end(&mut stderr) {
-                    Ok(_) => failure("cat-file", &stderr),
-                    Err(_) => error.to_owned(),
-                }
-            }
-            _ => error.to_owned(),
+    pub(crate) fn close(mut self) -> Result<(), String> {
+        let (success, stderr) = self.stop()?;
+        if success {
+            Ok(())
+        } else {
+            Err(failure("cat-file", &stderr))
         }
     }
+
+    /// What Git printed about a failure, or else `error`.
+    fn explain(&mut self, error: String) -> String {
+        match self.stop() {
+            Ok((false, stderr)) if !stderr.is_empty() => failure("cat-file", &stderr),
+            Ok(_) | Err(_) => error,
+        }
+    }
+
+    /// Let Git finish, and return whether it succeeded and what it printed. The
+    /// rest of its output is read first, because a closed pipe would fail it.
+    fn stop(&mut self) -> Result<(bool, Vec<u8>), String> {
+        if let Some((requests, mut responses)) = self.pipes.take() {
+            drop(requests);
+            let _ = std::io::copy(&mut responses, &mut std::io::sink());
+        }
+        let status = self.child.wait();
+        let status = status.map_err(|error| format!("cannot run git: {error}"))?;
+        let stderr = self.stderr.take().ok_or(STOPPED)?;
+        let stderr = stderr.join().map_err(|_| "Git error reader failed")?;
+        Ok((status.success(), stderr))
+    }
 }
+
+const STOPPED: &str = "git cat-file has stopped";
 
 fn read_blob(responses: &mut impl BufRead, id: &str, buffer: &mut Vec<u8>) -> Result<(), String> {
     let unreadable = |error| format!("cannot read Git output: {error}");

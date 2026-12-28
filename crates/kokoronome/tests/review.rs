@@ -333,3 +333,29 @@ fn an_unmerged_entry_is_an_error() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(value["diagnostics"][0]["message"], "unmerged index entries");
 }
+
+#[test]
+fn a_damaged_blob_reports_the_error_that_git_printed() {
+    let p = repo();
+    // Random-looking text, so that half of the object still has a valid start.
+    let mut state = 1u32;
+    let text: String = (0..200_000)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            char::from(b'a' + (state >> 24) as u8 % 26)
+        })
+        .collect();
+    p.write("src/upload.rs", &text);
+    git(&p, &["add", "."]);
+    let id = run_git(&p, &["rev-parse", ":src/upload.rs"]).stdout;
+    let id = String::from_utf8(id).unwrap();
+    let object = p.join(format!(".git/objects/{}/{}", &id[..2], id[2..].trim()));
+    let bytes = std::fs::read(&object).unwrap();
+    std::fs::remove_file(&object).unwrap();
+    std::fs::write(&object, &bytes[..bytes.len() / 2]).unwrap();
+    let output = p.run(&["review", "--staged"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("git cat-file failed: "), "{stderr}");
+    assert!(stderr.contains(id.trim()), "{stderr}");
+}
