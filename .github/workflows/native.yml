@@ -17,17 +17,21 @@ on:
         description: Upload the release binary as the artifact kokoronome-<target>
         type: boolean
         default: false
+      macos-arm64:
+        description: Include macOS arm64, whose runners GitHub is often short of
+        type: boolean
+        default: true
 
 jobs:
   native:
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.host.platform }}
+    runs-on: ${{ matrix.host.os }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
+        host:
           - platform: linux-x64
             os: ubuntu-24.04
             target: x86_64-unknown-linux-musl
@@ -48,8 +52,11 @@ jobs:
             os: windows-2025
             target: x86_64-pc-windows-msvc
             exe: .exe
+        exclude:
+          - host:
+              platform: ${{ !inputs.macos-arm64 && 'macos-arm64' || 'none' }}
     env:
-      BIN: .tmp/rust-vnext/${{ matrix.target }}/release/kokoronome${{ matrix.exe }}
+      BIN: .tmp/rust-vnext/${{ matrix.host.target }}/release/kokoronome${{ matrix.host.exe }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -57,16 +64,16 @@ jobs:
         with:
           toolchain: 1.83.0
           components: clippy
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.host.target }}
       - name: Lint
         if: inputs.check
         run: cargo clippy --workspace --locked --target-dir .tmp/rust-vnext --all-targets -- -D warnings
       # CI's quality job already runs the workspace tests on Linux x64.
       - name: Test
-        if: inputs.check && matrix.platform != 'linux-x64'
+        if: inputs.check && matrix.host.platform != 'linux-x64'
         run: cargo test --workspace --locked --target-dir .tmp/rust-vnext
       - name: Build release binary
-        run: cargo build --package kokoronome --release --locked --target ${{ matrix.target }} --target-dir .tmp/rust-vnext
+        run: cargo build --package kokoronome --release --locked --target ${{ matrix.host.target }} --target-dir .tmp/rust-vnext
       - name: Check static linkage
         if: runner.os == 'Linux'
         run: |
@@ -84,12 +91,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/release-asset
-          cp "$BIN" ".tmp/release-asset/kokoronome-${{ matrix.target }}${{ matrix.exe }}"
+          cp "$BIN" ".tmp/release-asset/kokoronome-${{ matrix.host.target }}${{ matrix.host.exe }}"
       - name: Upload the release asset
         if: inputs.upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kokoronome-${{ matrix.target }}
+          name: kokoronome-${{ matrix.host.target }}
           path: .tmp/release-asset/
           if-no-files-found: error
           retention-days: 7

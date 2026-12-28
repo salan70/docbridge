@@ -34,12 +34,14 @@ jobs:
         run: nix develop -c just agent-check
 
   # Clippy, the workspace tests, a release build, and a smoke run on each of the
-  # five release targets.
+  # five release targets. A pull request skips macOS arm64, so that a shortage of its
+  # runners cannot block a merge; `main` and a release run it.
   native:
     name: native
     uses: ./.github/workflows/native.yml
     with:
       check: true
+      macos-arm64: ${{ github.event_name != 'pull_request' }}
 
   # Show whether an agent may merge this pull request; see docs/contributing/merging.md.
   # The command comes from the base branch and reads the head only as Git objects,
