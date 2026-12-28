@@ -103,6 +103,23 @@ fn read(root: &Path, dir: &Path, files: &mut Files) {
     }
 }
 
+/// `text` without the lines that the parser reads as annotations of a path in
+/// the project.
+fn without_annotations(text: &str) -> String {
+    let document = parse(text);
+    let attached = document.sections.iter().flat_map(|s| &s.annotations);
+    let removed: BTreeSet<_> = attached
+        .chain(document.diagnostics.iter().map(|d| &d.annotation))
+        .filter(|annotation| annotation.target.starts_with("src/"))
+        .map(|annotation| annotation.line)
+        .collect();
+    let lines = text.split_inclusive('\n').zip(1..);
+    lines
+        .filter(|(_, number)| !removed.contains(number))
+        .map(|(line, _)| line)
+        .collect()
+}
+
 fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().unwrap()
 }
@@ -131,7 +148,7 @@ proptest! {
     #![proptest_config(config(100))]
 
     #[test]
-    fn init_and_deinit_change_only_annotation_lines(files in project(), claude: bool) {
+    fn init_and_deinit_remove_exactly_the_annotations(mut files in project(), claude: bool) {
         let p = Project::new();
         write(&p, &files);
         let options = InitOptions { yes: true, claude, ..Default::default() };
@@ -140,21 +157,14 @@ proptest! {
 
         let mut after = Files::new();
         read(&p, &p, &mut after);
-        prop_assert!(after.keys().eq(files.keys()), "{:?}\n{}", after.keys(), removal.stdout);
-        for (path, text) in &after {
-            let mut kept = text.split_inclusive('\n').peekable();
-            for line in files[path].split_inclusive('\n') {
-                // Lines that are equal are interchangeable, so match the first.
-                if kept.next_if_eq(&line).is_none() {
-                    prop_assert!(path.ends_with(".md") && line.contains("@code src/"), "{path}: {line:?}");
-                }
-            }
-            prop_assert_eq!(kept.next(), None);
+        for path in DOCS {
+            files.insert(path.to_owned(), without_annotations(&files[path]));
         }
+        prop_assert_eq!(after, files, "{}", removal.stdout);
     }
 
     #[test]
-    fn every_annotation_is_a_link_or_a_diagnostic(files in project()) {
+    fn every_parsed_annotation_is_a_link_or_a_diagnostic(files in project()) {
         let p = Project::new();
         write(&p, &files);
         let (_, all) = p.json(&["links", "--json", "--include-content"]);
@@ -198,10 +208,16 @@ proptest! {
 
     #[test]
     fn a_staged_review_equals_the_review_of_its_commit(
-        before in project(),
+        mut before in project(),
+        targets in [select(&CODE[..]), select(&CODE[..])],
         mut after in project(),
         keep: [bool; 2],
     ) {
+        // Without this, few documents would link to changed code.
+        for (path, target) in DOCS.into_iter().zip(targets) {
+            let text = format!("# Linked\n<!-- @code {target} -->\n{}", before[path]);
+            before.insert(path.to_owned(), text);
+        }
         for (path, _) in DOCS.iter().zip(keep).filter(|(_, keep)| *keep) {
             after.insert((*path).to_owned(), before[*path].clone());
         }
