@@ -397,4 +397,18 @@ mod tests {
         assert!(staged(&before, b"bad\0").is_err());
         assert!(staged(&before, b":100644 000000 abc def U\0file\0").is_err());
     }
+
+    #[test]
+    fn rejects_bad_object_ids_and_paths() {
+        let mut snapshot = Snapshot::default();
+        let mut add = |id: &str, path: &str| insert(&mut snapshot, "100644", id, path.as_bytes());
+        for length in [40, 64] {
+            let id = "a".repeat(length);
+            add(&id, &format!("file-{length}")).unwrap();
+            assert!(add(&id, &format!("file-{length}")).is_err());
+            assert!(add(&id, "").is_err());
+            assert!(add(&"g".repeat(length), "other").is_err());
+            assert!(add(&"a".repeat(length - 1), "other").is_err());
+        }
+    }
 }
