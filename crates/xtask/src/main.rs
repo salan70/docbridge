@@ -51,7 +51,7 @@ fn execute(
         }
         _ => Err((
             2,
-            "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check KOKORONOME_BINARY | \
+            "usage: xtask release X.Y.Z YYYY-MM-DD | xtask skill-check DOCBRIDGE_BINARY | \
              xtask commit-message FILE | xtask content-check | xtask merge-class BASE HEAD"
                 .into(),
         )),

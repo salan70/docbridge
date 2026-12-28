@@ -1,6 +1,6 @@
 ---
 name: git-workflow
-description: Kokoronome git workflow — branching, PR-based integration, merge commits, and agent approval gates. Use when branching, committing, pushing, opening or merging a PR.
+description: DocBridge git workflow — branching, PR-based integration, merge commits, and agent approval gates. Use when branching, committing, pushing, opening or merging a PR.
 ---
 
 # git-workflow
