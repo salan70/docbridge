@@ -12,7 +12,7 @@ It exits 2, which blocks the command and shows the reason to the agent, for:
 Rules that GitHub already enforces on the server (direct pushes to `main`, squash and rebase merges)
 are not repeated here. Any other outcome, including a failure of this hook, exits 0.
 
-Origin: written by the repository owner for another project and adapted for Kokoronome.
+Origin: written by the repository owner for another project and adapted for DocBridge.
 It is covered by this repository's LICENSE.
 """
 import json

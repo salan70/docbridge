@@ -4,7 +4,7 @@ name: Native
 # builds the release binary natively, checks that the Linux binaries are
 # statically linked (musl), and smoke-runs the binary, which needs no language
 # runtime. `check` adds clippy and the workspace tests; `upload` stages the
-# binary as the artifact `kokoronome-<target>`.
+# binary as the artifact `docbridge-<target>`.
 
 on:
   workflow_call:
@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       upload:
-        description: Upload the release binary as the artifact kokoronome-<target>
+        description: Upload the release binary as the artifact docbridge-<target>
         type: boolean
         default: false
       macos-arm64:
@@ -56,7 +56,7 @@ jobs:
           - host:
               platform: ${{ !inputs.macos-arm64 && 'macos-arm64' || 'none' }}
     env:
-      BIN: .tmp/rust-vnext/${{ matrix.host.target }}/release/kokoronome${{ matrix.host.exe }}
+      BIN: .tmp/rust-vnext/${{ matrix.host.target }}/release/docbridge${{ matrix.host.exe }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Rust
@@ -73,7 +73,7 @@ jobs:
         if: inputs.check && matrix.host.platform != 'linux-x64'
         run: cargo test --workspace --locked --target-dir .tmp/rust-vnext
       - name: Build release binary
-        run: cargo build --package kokoronome --release --locked --target ${{ matrix.host.target }} --target-dir .tmp/rust-vnext
+        run: cargo build --package docbridge --release --locked --target ${{ matrix.host.target }} --target-dir .tmp/rust-vnext
       - name: Check static linkage
         if: runner.os == 'Linux'
         run: |
@@ -91,12 +91,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/release-asset
-          cp "$BIN" ".tmp/release-asset/kokoronome-${{ matrix.host.target }}${{ matrix.host.exe }}"
+          cp "$BIN" ".tmp/release-asset/docbridge-${{ matrix.host.target }}${{ matrix.host.exe }}"
       - name: Upload the release asset
         if: inputs.upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kokoronome-${{ matrix.host.target }}
+          name: docbridge-${{ matrix.host.target }}
           path: .tmp/release-asset/
           if-no-files-found: error
           retention-days: 7

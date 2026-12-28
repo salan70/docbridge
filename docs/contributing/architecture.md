@@ -1,41 +1,41 @@
 # Module architecture
 
-The `kokoronome` crate is the CLI and its library. The unpublished `xtask` crate holds release and repository checks. Neither depends on the other.
+The `docbridge` crate is the CLI and its library. The unpublished `xtask` crate holds release and repository checks. Neither depends on the other.
 
-<!-- @code crates/kokoronome/src/cli.rs -->
-<!-- @code crates/kokoronome/src/main.rs -->
-<!-- @code crates/kokoronome/src/lib.rs -->
+<!-- @code crates/docbridge/src/cli.rs -->
+<!-- @code crates/docbridge/src/main.rs -->
+<!-- @code crates/docbridge/src/lib.rs -->
 
 ## Entry point
 
 Only `main.rs` touches stdin, the terminal, and process exit. The library returns text and an exit code.
-`crates/kokoronome/clippy.toml` lists the calls that only one module may make, and why.
+`crates/docbridge/clippy.toml` lists the calls that only one module may make, and why.
 
 To add a command, update the `Invocation` enum, the parser, and `HELP` in `cli.rs`, the Commands guide, and `COMMANDS` in `tests/public_contract.rs`.
 
-<!-- @code crates/kokoronome/src/config.rs -->
-<!-- @code crates/kokoronome/src/project.rs -->
-<!-- @code crates/kokoronome/src/paths.rs -->
-<!-- @code crates/kokoronome/src/markdown.rs -->
-<!-- @code crates/kokoronome/src/model.rs -->
-<!-- @code crates/kokoronome/src/query.rs -->
-<!-- @code crates/kokoronome/src/output.rs -->
+<!-- @code crates/docbridge/src/config.rs -->
+<!-- @code crates/docbridge/src/project.rs -->
+<!-- @code crates/docbridge/src/paths.rs -->
+<!-- @code crates/docbridge/src/markdown.rs -->
+<!-- @code crates/docbridge/src/model.rs -->
+<!-- @code crates/docbridge/src/query.rs -->
+<!-- @code crates/docbridge/src/output.rs -->
 
 ## Queries
 
 `project.rs` scans the files that `config.rs` selects and parses them with `markdown.rs`. `query.rs` builds a graph from the scan, and `output.rs` renders it.
 Every read of a managed file goes through `paths.rs`, which owns path safety. `lifecycle.rs` resolves the target of each write through it too.
 
-<!-- @code crates/kokoronome/src/snapshot.rs -->
-<!-- @code crates/kokoronome/src/review.rs -->
+<!-- @code crates/docbridge/src/snapshot.rs -->
+<!-- @code crates/docbridge/src/review.rs -->
 
 ## Git review
 
 `snapshot.rs` is the only module that runs Git. `review.rs` builds the same section IDs and links from Git blobs as a scan does from the working tree.
 
-<!-- @code crates/kokoronome/src/lifecycle.rs -->
-<!-- @code crates/kokoronome/src/cli_lifecycle.rs -->
-<!-- @code crates/kokoronome/src/docs.rs -->
+<!-- @code crates/docbridge/src/lifecycle.rs -->
+<!-- @code crates/docbridge/src/cli_lifecycle.rs -->
+<!-- @code crates/docbridge/src/docs.rs -->
 
 ## Lifecycle and guides
 
