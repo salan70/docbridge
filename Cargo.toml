@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docbridge", "crates/xtask"]
+members = ["crates/docbolt", "crates/xtask"]
 
 [workspace.package]
 version = "0.20.0"
@@ -15,7 +15,7 @@ unsafe_code = "forbid"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 dbg_macro = "deny"
-# Off by default, because `crates/docbridge/clippy.toml` restricts the library, not the tests.
+# Off by default, because `crates/docbolt/clippy.toml` restricts the library, not the tests.
 disallowed_methods = "allow"
 fn_params_excessive_bools = "deny"
 todo = "deny"

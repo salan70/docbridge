@@ -67,23 +67,23 @@ test:
 
 # Validate this repository's own links with the CLI built from this checkout.
 validate:
-    cargo run --quiet --package docbridge --locked --target-dir {{ target_dir }} -- validate
+    cargo run --quiet --package docbolt --locked --target-dir {{ target_dir }} -- validate
 
 # List the code files and Markdown regions of this repository that no link covers.
 unlinked:
-    cargo run --quiet --package docbridge --locked --target-dir {{ target_dir }} -- unlinked
+    cargo run --quiet --package docbolt --locked --target-dir {{ target_dir }} -- unlinked
 
 # Show direct links of the given selectors (every link without one); flags such as `--include-content` pass through.
 [positional-arguments]
 links *ARGS:
-    cargo run --quiet --package docbridge --locked --target-dir {{ target_dir }} -- links "$@"
+    cargo run --quiet --package docbolt --locked --target-dir {{ target_dir }} -- links "$@"
 
 # Check that the skill checked in under `.agents/` matches what `init` emits.
 # Checkout-only: the Nix package build excludes `.agents/`, so this is not a
 # `cargo test`.
 skill-check:
-    cargo build --quiet --package docbridge --locked --target-dir {{ target_dir }}
-    cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- skill-check {{ target_dir }}/debug/docbridge
+    cargo build --quiet --package docbolt --locked --target-dir {{ target_dir }}
+    cargo run --quiet --locked -p xtask --target-dir {{ target_dir }} -- skill-check {{ target_dir }}/debug/docbolt
 
 # Check the Git index for credentials and unresolved merge conflicts.
 content-check:
@@ -122,7 +122,7 @@ commit-message FILE:
 
 # Build the release binary for this machine.
 build:
-    cargo build --package docbridge --release --locked --target-dir {{ target_dir }}
+    cargo build --package docbolt --release --locked --target-dir {{ target_dir }}
 
 # Prepare a release pull request: set the workspace version and roll CHANGELOG
 # [Unreleased] into `## [VERSION] - <today, UTC>`.

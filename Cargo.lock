@@ -59,7 +59,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "docbridge"
+name = "docbolt"
 version = "0.20.0"
 dependencies = [
  "proptest",

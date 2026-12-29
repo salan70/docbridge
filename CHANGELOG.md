@@ -7,16 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.20.0] - 2026-12-28
+## [0.20.0] - 2026-12-29
 
 ### Changed
 
-- **Breaking:** Kokoronome is DocBridge again. The command, the crate, and the
-  release files are named `docbridge`, the configuration file is
-  `docbridge.config.json`, and the Skill is installed in
-  `.agents/skills/docbridge/`. The Kokoronome names are not read. Follow
-  [Upgrade from Kokoronome](README.md#upgrade-from-kokoronome).
-- The error for an invalid path in `docbridge.config.json` names the line and column.
+- **Breaking:** The tool is now named docbolt. The command, the crate, and the
+  release files are named `docbolt`, the configuration file is
+  `docbolt.config.json`, and the Skill is installed in `.agents/skills/docbolt/`.
+  The Kokoronome and DocBridge names are not read. Follow
+  [Upgrade from an earlier name](README.md#upgrade-from-an-earlier-name).
+- The error for an invalid path in `docbolt.config.json` names the line and column.
 - `validate`, `links`, `unlinked`, and `review` take less time and memory. The gain
   grows with the project, because the work no longer grows with the square of the
   number of files and sections.
@@ -765,8 +765,8 @@ Initial release of the SpecLink CLI.
 - `speclink check` command with `--root`, `--json`, and `--audit` options.
 - `speclink --version` (alias `-v`) and `speclink --help` (alias `-h`).
 
-[Unreleased]: https://github.com/salan70/docbridge/compare/v0.20.0...HEAD
-[0.20.0]: https://github.com/salan70/docbridge/releases/tag/v0.20.0
+[Unreleased]: https://github.com/salan70/docbolt/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/salan70/docbolt/releases/tag/v0.20.0
 [0.19.0]: https://github.com/salan70/docbridge/releases/tag/v0.19.0
 [0.18.0]: https://github.com/salan70/docbridge/releases/tag/v0.18.0
 [0.17.0]: https://github.com/salan70/docbridge/releases/tag/v0.17.0
