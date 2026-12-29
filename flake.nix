@@ -1,5 +1,5 @@
 {
-  description = "DocBridge development environment";
+  description = "docbolt development environment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -35,8 +35,8 @@
       # The CLI, built from Rust source. Only the Cargo workspace is copied into
       # the build so unrelated repository changes do not rebuild it.
       packages = forAllSystems (pkgs: rec {
-        docbridge = pkgs.rustPlatform.buildRustPackage {
-          pname = "docbridge";
+        docbolt = pkgs.rustPlatform.buildRustPackage {
+          pname = "docbolt";
           inherit ((nixpkgs.lib.importTOML ./Cargo.toml).workspace.package) version;
           src = nixpkgs.lib.fileset.toSource {
             root = ./.;
@@ -53,22 +53,22 @@
           nativeCheckInputs = [ pkgs.git ];
           cargoBuildFlags = [
             "--package"
-            "docbridge"
+            "docbolt"
           ];
           # Test the crate that the executable is built from; `just verify` and
           # CI run the rest of the workspace tests.
           cargoTestFlags = [
             "--package"
-            "docbridge"
+            "docbolt"
           ];
           meta = {
             description = "Keep Markdown design docs and the code they describe linked";
-            homepage = "https://github.com/salan70/docbridge";
+            homepage = "https://github.com/salan70/docbolt";
             license = nixpkgs.lib.licenses.mit;
-            mainProgram = "docbridge";
+            mainProgram = "docbolt";
           };
         };
-        default = docbridge;
+        default = docbolt;
       });
 
       devShells = forAllSystems (pkgs: {
@@ -92,9 +92,9 @@
           # existing `core.hooksPath` or personal hook is the contributor's
           # choice and stays.
           shellHook = ''
-            docbridge_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-            if [ -f "$docbridge_root/.githooks/pre-commit" ] &&
-              [ -f "$docbridge_root/crates/docbridge/Cargo.toml" ] &&
+            docbolt_root="$(git rev-parse --show-toplevel 2>/dev/null)"
+            if [ -f "$docbolt_root/.githooks/pre-commit" ] &&
+              [ -f "$docbolt_root/crates/docbolt/Cargo.toml" ] &&
               [ -z "$(git config core.hooksPath 2>/dev/null)" ]; then
               if [ -n "$(find -H "$(git rev-parse --git-common-dir)/hooks" \( -type f -o -type l \) ! -name '*.sample' 2>/dev/null)" ]; then
                 echo "Personal Git hooks found; run 'just setup' to use .githooks instead." >&2
@@ -102,7 +102,7 @@
                 git config core.hooksPath .githooks || true
               fi
             fi
-            unset docbridge_root
+            unset docbolt_root
           '';
         };
       });

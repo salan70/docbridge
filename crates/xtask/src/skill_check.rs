@@ -1,7 +1,7 @@
 use crate::{Reply, Runner};
 use std::{fs, path::Path};
 
-const SKILL_DIR: &str = ".agents/skills/docbridge";
+const SKILL_DIR: &str = ".agents/skills/docbolt";
 
 /// The checked-in skill must equal what `init` emits. `SKILL.md` is compared
 /// byte for byte. The ownership record is compared as JSON, because `init`
@@ -12,11 +12,11 @@ fn compare(skill: (&[u8], &[u8]), record: (&str, &str)) -> Result<(), String> {
     }
     let parse = |text: &str| {
         serde_json::from_str::<serde_json::Value>(text)
-            .map_err(|e| format!("{SKILL_DIR}/.docbridge-owned.json: {e}"))
+            .map_err(|e| format!("{SKILL_DIR}/.docbolt-owned.json: {e}"))
     };
     if parse(record.0)? != parse(record.1)? {
         return Err(format!(
-            "{SKILL_DIR}/.docbridge-owned.json differs from what init emits"
+            "{SKILL_DIR}/.docbolt-owned.json differs from what init emits"
         ));
     }
     Ok(())
@@ -26,18 +26,18 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Run `docbridge init --yes` with `binary` in an empty project and compare
+/// Run `docbolt init --yes` with `binary` in an empty project and compare
 /// the skill it installs with the one checked in under `root`.
 pub fn check(root: &Path, binary: &Path, runner: &mut impl Runner) -> Result<String, String> {
     let project = tempfile::tempdir().map_err(|e| e.to_string())?;
     let Reply { code, err, .. } =
         runner.run(binary, &["init".into(), "--yes".into()], project.path())?;
     if code != 0 {
-        return Err(format!("docbridge init failed ({code}): {err}"));
+        return Err(format!("docbolt init failed ({code}): {err}"));
     }
     let (emitted, checked_in) = (project.path().join(SKILL_DIR), root.join(SKILL_DIR));
     let text = |dir: &Path| {
-        read(&dir.join(".docbridge-owned.json")).map(|b| String::from_utf8_lossy(&b).into_owned())
+        read(&dir.join(".docbolt-owned.json")).map(|b| String::from_utf8_lossy(&b).into_owned())
     };
     compare(
         (
@@ -69,6 +69,6 @@ mod tests {
     #[test]
     fn record_drift_is_reported() {
         let e = compare((b"s", b"s"), (RECORD, "{\"SKILL.md\": \"def\"}")).unwrap_err();
-        assert!(e.contains(".docbridge-owned.json differs"), "{e}");
+        assert!(e.contains(".docbolt-owned.json differs"), "{e}");
     }
 }

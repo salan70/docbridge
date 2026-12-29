@@ -28,7 +28,7 @@ const OWNER: [(&str, &[&str]); 5] = [
             "flake.lock",
             "flake.nix",
             "justfile",
-            "docbridge.config.json",
+            "docbolt.config.json",
             "rust-toolchain.toml",
             "tool/",
         ],
@@ -36,17 +36,17 @@ const OWNER: [(&str, &[&str]); 5] = [
     (
         "decides which user files change",
         &[
-            "crates/docbridge/src/cli_lifecycle.rs",
-            "crates/docbridge/src/config.rs",
-            "crates/docbridge/src/lifecycle.rs",
-            "crates/docbridge/src/main.rs",
-            "crates/docbridge/src/markdown.rs",
-            "crates/docbridge/src/paths.rs",
+            "crates/docbolt/src/cli_lifecycle.rs",
+            "crates/docbolt/src/config.rs",
+            "crates/docbolt/src/lifecycle.rs",
+            "crates/docbolt/src/main.rs",
+            "crates/docbolt/src/markdown.rs",
+            "crates/docbolt/src/paths.rs",
         ],
     ),
     (
         "sets dependencies, lints, or the version",
-        &["Cargo.lock", "Cargo.toml", "crates/docbridge/Cargo.toml"],
+        &["Cargo.lock", "Cargo.toml", "crates/docbolt/Cargo.toml"],
     ),
     ("defines the release", &["docs/contributing/releasing.md"]),
     (
@@ -60,10 +60,10 @@ const OWNER: [(&str, &[&str]); 5] = [
 const AGENT: [(&str, &str); 8] = [
     ("CHANGELOG", ".md"),
     ("README", ".md"),
-    ("crates/docbridge/guides/", ".md"),
-    ("crates/docbridge/src/", ".rs"),
-    ("crates/docbridge/tests/", ".rs"),
-    ("crates/docbridge/tests/public_contract", ".txt"),
+    ("crates/docbolt/guides/", ".md"),
+    ("crates/docbolt/src/", ".rs"),
+    ("crates/docbolt/tests/", ".rs"),
+    ("crates/docbolt/tests/public_contract", ".txt"),
     ("docs/contributing/architecture", ".md"),
     ("docs/specs/", ".md"),
 ];
@@ -71,8 +71,8 @@ const AGENT: [(&str, &str); 8] = [
 /// Files that hold the public contract. A new line extends it; a removed or
 /// changed line can break a user.
 const CONTRACT: [&str; 2] = [
-    "crates/docbridge/tests/public_contract.rs",
-    "crates/docbridge/tests/public_contract.txt",
+    "crates/docbolt/tests/public_contract.rs",
+    "crates/docbolt/tests/public_contract.txt",
 ];
 
 const SUPPRESSIONS: [&str; 11] = [
@@ -221,8 +221,8 @@ mod tests {
     use crate::{Runner, System};
     use std::{fs, path::Path};
 
-    const QUERY: &str = "crates/docbridge/src/query.rs";
-    const TESTS: &str = "crates/docbridge/tests/cli.rs";
+    const QUERY: &str = "crates/docbolt/src/query.rs";
+    const TESTS: &str = "crates/docbolt/tests/cli.rs";
 
     struct Repo(tempfile::TempDir);
     impl Repo {
@@ -275,8 +275,8 @@ mod tests {
             QUERY,
             "CHANGELOG.md",
             "docs/specs/contracts.md",
-            "crates/docbridge/guides/commands.md",
-            "crates/docbridge/tests/new.rs",
+            "crates/docbolt/guides/commands.md",
+            "crates/docbolt/tests/new.rs",
         ] {
             assert_eq!(
                 class_of(name, "#![deny(warnings)]\nfn b() {}\n"),
@@ -293,16 +293,16 @@ mod tests {
             "AGENTS.md",
             "Cargo.toml",
             "SECURITY_MODEL.md",
-            "crates/docbridge/build.rs",
-            "crates/docbridge/src/CLAUDE.md",
-            "crates/docbridge/src/main.rs",
-            "crates/docbridge/src/rustfmt.toml",
+            "crates/docbolt/build.rs",
+            "crates/docbolt/src/CLAUDE.md",
+            "crates/docbolt/src/main.rs",
+            "crates/docbolt/src/rustfmt.toml",
             "docs/specs/.oxfmtrc.json",
             "docs/specs/AGENTS.md",
             "docs/specs/.claude/skills/x/SKILL.md",
             "docs/specs/AGENTS.override.md",
-            "crates/docbridge/src/lifecycle.rs",
-            "crates/docbridge/src/markdown.rs",
+            "crates/docbolt/src/lifecycle.rs",
+            "crates/docbolt/src/markdown.rs",
             "crates/xtask/src/merge_class.rs",
             "new-file",
         ] {
@@ -314,13 +314,13 @@ mod tests {
     #[test]
     fn moving_a_protected_file_away_needs_the_owner() {
         let repo = Repo::new();
-        repo.write("crates/docbridge/src/paths.rs", "fn safe() {}\n");
+        repo.write("crates/docbolt/src/paths.rs", "fn safe() {}\n");
         repo.commit("✨ feat: Add paths");
         repo.git(&["branch", "--force", "base"]);
         repo.git(&[
             "mv",
-            "crates/docbridge/src/paths.rs",
-            "crates/docbridge/src/other.rs",
+            "crates/docbolt/src/paths.rs",
+            "crates/docbolt/src/other.rs",
         ]);
         repo.commit("♻️ refactor: Move it");
         assert!(repo.classify().unwrap().contains("src/paths.rs: "));
@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn a_symlink_needs_the_owner() {
         let repo = Repo::new();
-        std::os::unix::fs::symlink("cli.rs", repo.root().join("crates/docbridge/tests/l")).unwrap();
+        std::os::unix::fs::symlink("cli.rs", repo.root().join("crates/docbolt/tests/l")).unwrap();
         repo.commit("✨ feat: Link");
         assert!(repo.classify().unwrap().contains("is not an ordinary file"));
     }
