@@ -140,7 +140,7 @@ fn migrated_project_preserves_every_legacy_relationship() {
         ("docs/auth.md#session-lookup", "src/auth/session.ts"),
         // docs/auth.md: `@code src/auth/session.ts#SessionStore.evict`
         ("docs/auth.md#session-eviction", "src/auth/session.ts"),
-        // docbolt.links.json: `src/auth/login.ts#logout` <-> `docs/auth.md#logout-spec`
+        // docbridge.links.json: `src/auth/login.ts#logout` <-> `docs/auth.md#logout-spec`
         ("docs/auth.md#logout-spec", "src/auth/login.ts"),
     ];
     expected.sort();

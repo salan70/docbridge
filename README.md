@@ -41,10 +41,12 @@ lines stay as they are. In these steps, `<old>` is `docbridge` or `kokoronome`.
 3. Run `docbolt init`, with `--claude` if you use `.claude/skills/`. It keeps
    your configuration and installs the renamed Skill.
 4. Replace `<old>` with `docbolt` in CI, Git hooks, scripts, and agent
-   instructions, and uninstall the old executable.
+   instructions. If CI downloads a pinned release, also update its version and
+   checksum. Then uninstall the old executable.
 
 If you used the npm package `docbridge` (0.16.0 or earlier), first follow the
-[migration guide](https://github.com/salan70/docbridge/blob/f6621133f1d49614a1ee4f350d07fd93c446984e/crates/docbridge/guides/migration.md).
+[migration guide](https://github.com/salan70/docbridge/blob/f6621133f1d49614a1ee4f350d07fd93c446984e/crates/docbridge/guides/migration.md)
+with the 0.18.0 executable, and then these steps.
 
 ## Use
 

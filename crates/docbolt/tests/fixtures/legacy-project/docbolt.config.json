@@ -1,5 +1,5 @@
 {
-  "$schema": "./node_modules/docbolt/schemas/docbolt.schema.json",
+  "$schema": "./node_modules/docbridge/schemas/docbridge.schema.json",
   "include": {
     "code": {
       "typescript": {
