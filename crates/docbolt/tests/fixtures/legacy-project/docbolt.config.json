@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/docbolt/schemas/docbolt.schema.json",
+  "include": {
+    "code": {
+      "typescript": {
+        "patterns": ["src/**/*.ts"]
+      }
+    },
+    "docs": ["docs/**/*.md"]
+  }
+}

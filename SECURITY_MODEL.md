@@ -1,6 +1,6 @@
 # Security model
 
-This is the threat model for DocBridge, a CLI that keeps Markdown documentation in sync with the code that implements it.
+This is the threat model for docbolt, a CLI that keeps Markdown documentation in sync with the code that implements it.
 Security scans and design reviews use it as the baseline for what to protect and from whom.
 
 ## Decisions by the owner
@@ -11,10 +11,10 @@ Security scans and design reviews use it as the baseline for what to protect and
 
 ## Components
 
-| Name              | Code                                                                                    | Kind         |
-| ----------------- | --------------------------------------------------------------------------------------- | ------------ |
-| docbridge-cli     | `crates/docbridge/`                                                                     | Local CLI    |
-| docbridge-release | `crates/xtask/`, `.github/workflows/` (release and provenance attestation), `flake.nix` | Distribution |
+| Name            | Code                                                                                    | Kind         |
+| --------------- | --------------------------------------------------------------------------------------- | ------------ |
+| docbolt-cli     | `crates/docbolt/`                                                                       | Local CLI    |
+| docbolt-release | `crates/xtask/`, `.github/workflows/` (release and provenance attestation), `flake.nix` | Distribution |
 
 ## Trust boundaries and entry points
 
@@ -29,7 +29,7 @@ Security scans and design reviews use it as the baseline for what to protect and
 
 ## Attackers
 
-- Authors of a malicious repository, Markdown, or config that DocBridge processes.
+- Authors of a malicious repository, Markdown, or config that docbolt processes.
 - Supply chain (dependency crates, GitHub Actions).
 
 ## Existing controls

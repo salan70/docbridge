@@ -10,7 +10,7 @@ Rules for coding agents. The [Contributor guide](docs/contributing/README.md) ap
 - In a cloud session, read [Cloud sessions](docs/contributing/README.md#cloud-sessions) first.
 - Use the `justfile` recipes. If a tool is missing or the shell is stale, prefix
   the command with `nix develop -c`, even when `IN_NIX_SHELL` is set.
-- In this checkout, `cargo run -p docbridge --` replaces `docbridge`.
+- In this checkout, `cargo run -p docbolt --` replaces `docbolt`.
 - If access is denied, find the cause before you retry.
 - For recent GitHub Actions runs, fetch the list once and filter it locally.
 

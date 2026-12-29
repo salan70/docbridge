@@ -1,4 +1,4 @@
-# Contributing to DocBridge
+# Contributing to docbolt
 
 You need no secret, cloud account, or private repository to build, test, or open a pull request.
 Open an issue first only for a large change or for an [external resource](#external-resources).
@@ -8,7 +8,7 @@ Open an issue first only for a large change or for an [external resource](#exter
 Open one issue per finding, in English. Search the open and closed issues first, and comment on a match instead.
 
 - **Problem:** the command, the output you got, and what you expected. For an idea, the task you were doing and what you did instead.
-- **Version:** the output of `docbridge --version`. Check that the latest release still has the problem.
+- **Version:** the output of `docbolt --version`. Check that the latest release still has the problem.
 - **Example:** the smallest configuration, Markdown, and file names that show it.
 
 Issues are public. If your project is private, rebuild the example with invented names, and leave out its name, code, documents, paths, and links. If you cannot explain the finding without them, do not open an issue.
@@ -36,24 +36,24 @@ These rules draw on [pstack](https://github.com/cursor/plugins/tree/main/pstack)
 
 Run `just verify` before you report a change complete. `just format` fixes formatting.
 
-| If you change                  | Also run                                    |
-| ------------------------------ | ------------------------------------------- |
-| The Nix package                | `nix build .#docbridge`, `just flake-check` |
-| `tool/` or agent hook settings | `just agent-check`                          |
-| Dependencies                   | `just audit`                                |
+| If you change                  | Also run                                  |
+| ------------------------------ | ----------------------------------------- |
+| The Nix package                | `nix build .#docbolt`, `just flake-check` |
+| `tool/` or agent hook settings | `just agent-check`                        |
+| Dependencies                   | `just audit`                              |
 
 CI also tests the five release targets natively. A pass on your machine does not cover Windows.
 macOS arm64 runs only after the merge, so whoever merges checks the CI run on `main` and fixes a failure in a new pull request.
 If GitHub assigns no runner to a job, the **Rerun** workflow reruns that job up to five times. Wait for it instead of rerunning by hand.
 
-If you change the Skill text in `crates/docbridge/src/lifecycle.rs`, run `cargo run -p docbridge -- init --force --yes` to update the checked-in copy.
+If you change the Skill text in `crates/docbolt/src/lifecycle.rs`, run `cargo run -p docbolt -- init --force --yes` to update the checked-in copy.
 
 ### Where a check belongs
 
 Prevent a mistake at the highest layer that can express it:
 
 1. **Names, types, and structure.** Make the wrong thing impossible to write. For example, only `paths.rs` reads managed paths, so callers need no symlink checks.
-2. **Lints and structural checks.** Reject a whole class of mistakes mechanically. For example, `crates/docbridge/clippy.toml` lets only one module run Git.
+2. **Lints and structural checks.** Reject a whole class of mistakes mechanically. For example, `crates/docbolt/clippy.toml` lets only one module run Git.
 3. **Behavior tests.** Prove the rest through the CLI. Do not count or list call sites instead.
 
 ### Test conventions
@@ -97,11 +97,11 @@ Write everything in the repository, and every commit, issue, and pull request, i
 and keep it to what the reader needs.
 State each fact once and link to it. If a type, lint, test, or error message already enforces a rule, do not repeat it in prose.
 
-- [Guides](../../crates/docbridge/guides/) own what a user runs and sees. They ship in the CLI, so they link only to each other.
+- [Guides](../../crates/docbolt/guides/) own what a user runs and sees. They ship in the CLI, so they link only to each other.
 - [Public contracts](../specs/contracts.md) own JSON shapes, diagnostic codes, and safety rules. Put `@code` links above each section that code implements.
 - Issues own problems, pull requests own results, and `CHANGELOG.md` owns history. Leave released entries unchanged, except that a link to a deleted file points to its last version.
 
-Before you commit, send the changed paths to `just links --stdin --ignore-unmanaged` in one batch, as the [Automation guide](../../crates/docbridge/guides/automation.md) shows.
+Before you commit, send the changed paths to `just links --stdin --ignore-unmanaged` in one batch, as the [Automation guide](../../crates/docbolt/guides/automation.md) shows.
 Read both sides of each link and update the one that is wrong. A nonzero exit code means that the list is incomplete.
 
 ### Code comments
@@ -138,8 +138,8 @@ This section is for maintainers who run Claude Code in the cloud. Give the envir
 
 ```sh
 export PATH="/nix/var/nix/profiles/default/bin:$PATH"
-if [ -f docbridge/flake.nix ]; then
-  (cd docbridge && nix develop -c cargo fetch --locked) || echo "docbridge setup failed" >&2
+if [ -f docbolt/flake.nix ]; then
+  (cd docbolt && nix develop -c cargo fetch --locked) || echo "docbolt setup failed" >&2
 fi
 ```
 

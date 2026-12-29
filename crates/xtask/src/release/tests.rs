@@ -53,7 +53,7 @@ fn manifest(v: &str) -> String {
     format!("[workspace]\nmembers = [\"a\"]\n\n[workspace.package]\nedition = \"2021\"\nversion = \"{v}\"\n\n[workspace.dependencies]\nfoo = {{ version = \"9.9.9\" }}\n")
 }
 fn log(body: &str) -> String {
-    format!("# Changelog\n\n## [Unreleased]\n\n{body}\n\n## [0.17.0] - 2026-10-01\n\n- Past change.\n\n[Unreleased]: https://github.com/salan70/docbridge/compare/v0.17.0...HEAD\n[0.17.0]: https://github.com/salan70/docbridge/releases/tag/v0.17.0\n[0.16.0]: old\n")
+    format!("# Changelog\n\n## [Unreleased]\n\n{body}\n\n## [0.17.0] - 2026-10-01\n\n- Past change.\n\n[Unreleased]: https://github.com/salan70/docbolt/compare/v0.17.0...HEAD\n[0.17.0]: https://github.com/salan70/docbolt/releases/tag/v0.17.0\n[0.16.0]: old\n")
 }
 fn fixture(body: &str) -> (tempfile::TempDir, Fake) {
     let d = tempfile::tempdir().unwrap();
@@ -77,7 +77,7 @@ fn release_rolls_changelog_and_sets_workspace_version() {
     );
     assert_eq!(
         read(&d.path().join("CHANGELOG.md")).unwrap(),
-        "# Changelog\n\n## [Unreleased]\n\n## [0.18.0] - 2026-10-29\n\n### Fixed\n\n- A fix.\n\n## [0.17.0] - 2026-10-01\n\n- Past change.\n\n[Unreleased]: https://github.com/salan70/docbridge/compare/v0.18.0...HEAD\n[0.18.0]: https://github.com/salan70/docbridge/releases/tag/v0.18.0\n[0.17.0]: https://github.com/salan70/docbridge/releases/tag/v0.17.0\n[0.16.0]: old\n"
+        "# Changelog\n\n## [Unreleased]\n\n## [0.18.0] - 2026-10-29\n\n### Fixed\n\n- A fix.\n\n## [0.17.0] - 2026-10-01\n\n- Past change.\n\n[Unreleased]: https://github.com/salan70/docbolt/compare/v0.18.0...HEAD\n[0.18.0]: https://github.com/salan70/docbolt/releases/tag/v0.18.0\n[0.17.0]: https://github.com/salan70/docbolt/releases/tag/v0.17.0\n[0.16.0]: old\n"
     );
     assert_eq!(
         f.calls,
